@@ -26,19 +26,22 @@ left open — from the change list Upendra approves.
 ## Commands
 
 ```bash
-npm run check          # everything below, plus types, lint and build, twice at another hour (~30 s)
+npm run check          # everything below, plus app/Worker types, lint and both builds; repeat core suites at another hour
 npm run dev            # vite, COOP/COEP headers already set
 npm run build          # tsc -b && vite build
 npm run dev:demo       # the public demo, on port 5174, with a made-up person
 npm run build:demo     # the same, built into dist-demo/
-npm run test           # portions + safety + e2e
+npm run test           # portions + safety + demo relay + e2e
 npm run test:portions  # 1095 pure-logic assertions, node, fast
-npm run test:safety    # 1252 assertions: the gates, the tools, the numbers and claims checks, the lookup loop, AI insights
-npm run test:e2e       # 549 assertions against real OPFS SQLite, headless browser
-npm run test:demo      # 42 assertions on the demo's AI relay, against a stand-in provider
+npm run test:safety    # 1279 assertions: the gates, the tools, the numbers and claims checks, the lookup loop, AI insights
+npm run test:e2e       # 598 assertions plus real mouse/keyboard checks against real OPFS SQLite, headless browser
+npm run test:demo      # 46 assertions on the demo's AI relay, against a stand-in provider
 npm run test:relay     # 54 assertions against real D1 via wrangler dev --local
+npm run test:offline   # 28 production-browser persistence checks (build both outputs first)
+npm run test:worker    # 13 relay race, capacity and request-stream assertions
+npx tsc --noEmit -p tsconfig.worker.json
 npx tsc --noEmit -p tsconfig.app.json
-npx oxlint src/ scripts/
+npx oxlint src/ scripts/ worker/
 ```
 
 **`tsc -p tsconfig.json` checks nothing.** That file has no files of its own,
@@ -454,7 +457,7 @@ Phases 0–4 complete, including R5. Phase 4.5 (two people) done. **Phase 5 ~30%
 encrypted delta sync works for the food and medicine libraries, and reminders by web push are
 built (asleep until the VAPID secrets are set); passphrase, encrypted export and health-table
 sync are open. **Phase 6 mostly done** — the LICENSE (MIT), the demo build, a
-walk through it (`docs/demo-tour.png`) and the rewritten README are in; no CONTRIBUTING and no CI. See `ROADMAP.md` for the per-phase checklists and `HANDOFF.md` §6 for known
+walk through it (`docs/demo-tour.png`) and the rewritten README are in; GitHub CI runs the full gate; no CONTRIBUTING guide. See `ROADMAP.md` for the per-phase checklists and `HANDOFF.md` §6 for known
 rough edges.
 
 Track meds was rebuilt in v10–v11: the medicine definition/regimen split (shared

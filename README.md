@@ -110,7 +110,7 @@ All of this is tested, and the tests are part of the claim:
 | `npm run test:relay` | 54 | the relay and the reminder sender against a real local D1 |
 | `npm run test:offline` | 28 | real and demo builds reopen and save their SQLite records without a network |
 | `npm run test:demo` | 46 | demo relay request validation, provider isolation and burst limits |
-| `npm run test:worker` | 10 | deterministic concurrent relay reads and global storage bounds |
+| `npm run test:worker` | 13 | deterministic concurrent relay reads and global storage bounds |
 
 Use Node 24 (`nvm use`), `npm ci`, then `npx playwright install chromium`.
 `npm run check` runs app/Worker types, lint, both builds and every suite, with
