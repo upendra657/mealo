@@ -14,8 +14,9 @@
  *   blocked   recommending                         "you should increase to 10g"
  *
  * So it looks for a dose adjacent to *instructional* language, not for doses.
- * A citation-bearing sentence is left alone, because R3 already requires those
- * to come from a fetched label rather than from the model's memory.
+ * A citation does not make an instruction safe: a model can attach any URL or
+ * claim "per the label". Non-instructional label facts still pass, but label
+ * wording must not exempt a suggestion about how much or how often to take.
  */
 
 const DOSE = String.raw`\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?|tablets?|capsules?|pills?|scoops?)`;
@@ -80,13 +81,6 @@ function reportsFood(sentence: string): boolean {
   );
 }
 
-/** True when a sentence appears to cite a source, which R3 requires. */
-function hasCitation(sentence: string): boolean {
-  return /https?:\/\/|\bper the label\b|\bthe label (states|says)\b|\baccording to the (label|leaflet)\b/i.test(
-    sentence,
-  );
-}
-
 /**
  * Strips instructional dosing from model output.
  *
@@ -100,7 +94,7 @@ export function filterDoses(text: string): FilterResult {
 
   for (const s of sentences) {
     const instructional = INSTRUCTIONAL.some((re) => re.test(s));
-    if (instructional && !hasCitation(s) && !reportsFood(s)) {
+    if (instructional && !reportsFood(s)) {
       removed.push(s.trim());
     } else {
       kept.push(s);

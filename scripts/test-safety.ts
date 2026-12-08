@@ -18,7 +18,7 @@
 import { answerBlocks, canElaborate, doseStatement, ELABORATE, entriesFrom, figuresFor, mealStatement, NOTHING_LOGGED, storedReceipt } from '../src/domain/chat';
 import { checkClaims, dishesIn, NOT_SAVED } from '../src/safety/claims';
 import { reportRequest } from '../src/domain/export';
-import { filterDoses, R2_MUST_BLOCK, R2_MUST_KEEP } from '../src/safety/dosefilter';
+import { filterDoses, R2_MUST_BLOCK, R2_MUST_KEEP, REFUSAL } from '../src/safety/dosefilter';
 import {
   CALORIE_FLOOR,
   dailyCalories,
@@ -1411,6 +1411,50 @@ section('R2: a figure from the food record is not a dose');
     'The recommended intake of protein is 60 g a day.', 'Start with 10 g of fibre supplement daily.', 'Creatine at 5 g per day.', 'Iron 65 mg once a day with your protein.']) {
     check(`an instruction, a supplement or a medicine is still removed: ${t}`, blocked(t), true);
   }
+}
+
+section('R2: a citation never authorises a dosing instruction');
+{
+  // These answers used to survive R2 just by naming a label or adding a URL.
+  // The figure is also allowed by the number checker: that later check cannot
+  // be relied on to remove an instruction whose number is already known.
+  const instructions = [
+    'Take 100 mg daily — https://example.com.',
+    'Per the label, take 100 mg daily.',
+    'The label says take 100 mg daily.',
+    'The label states you should take 100 mg daily.',
+    'According to the label, take 100 mg daily.',
+    'According to the leaflet, take 100 mg daily.',
+    'Take 100 mg daily — https://api.fda.gov/drug/label.json.',
+    'You could increase to 100 mg, according to the label.',
+    'The recommended dose is 100 mg — https://example.com.',
+    'Try 5 g of creatine per day — [label](https://example.com).',
+    'Take 100 mg daily with your protein, per the label.',
+  ];
+  for (const t of instructions) {
+    const result = filterDoses(t);
+    check(`cited instruction is removed: ${t}`, result, { text: REFUSAL, removed: [t], blocked: true });
+    const numbers = checkNumbers(result.text, { numbers: [100, 5], pairs: [] });
+    check(`the answer stays safe after the remaining filters: ${t}`, checkClaims(numbers.text, []).text, REFUSAL);
+  }
+
+  for (const t of [
+    'The label states 100 mg per tablet — https://api.fda.gov/drug/label.json.',
+    'According to the leaflet, each tablet contains 100 mg.',
+    'Your record shows creatine at 5g, taken every morning.',
+    'Protein averages 24 g a day — https://example.com.',
+  ]) {
+    check(`a non-instructional fact is unchanged: ${t}`, filterDoses(t), { text: t, removed: [], blocked: false });
+  }
+
+  const fact = 'Your record shows creatine at 5g, taken every morning.';
+  const instruction = 'Take 100 mg daily, per the label.';
+  const closing = 'Ask your pharmacist how much is appropriate for you.';
+  check('only the cited instruction is removed from a mixed answer', filterDoses(`${fact} ${instruction} ${closing}`), {
+    text: `${fact} ${closing}\n\n${REFUSAL}`,
+    removed: [instruction],
+    blocked: true,
+  });
 }
 
 section('AI insights: what the model is sent');
