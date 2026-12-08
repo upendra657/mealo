@@ -122,12 +122,12 @@ export async function allWeights(): Promise<Weight[]> {
 }
 
 /** Readings on or after `fromMs`, oldest first. */
-export async function weightsSince(fromMs: number): Promise<Weight[]> {
+export async function weightsSince(fromMs: number, profileId = activeProfile()): Promise<Weight[]> {
   return db.query<Weight>(
     `SELECT id, measured_at, kg, note FROM weights
       WHERE profile_id = ? AND deleted_at IS NULL AND measured_at >= ?
       ORDER BY measured_at ASC`,
-    [activeProfile(), fromMs],
+    [profileId, fromMs],
   );
 }
 
@@ -183,10 +183,10 @@ export async function weightOn(dayStart: number): Promise<Weight | null> {
  */
 const targetsDb = scopedDb('nutritionist');
 
-export async function goalWeight(): Promise<number | null> {
+export async function goalWeight(profileId = activeProfile()): Promise<number | null> {
   const rows = await targetsDb.query<{ weight_kg: number | null }>(
     'SELECT weight_kg FROM targets WHERE id = ? AND deleted_at IS NULL',
-    [activeProfile()],
+    [profileId],
   );
   return rows[0]?.weight_kg ?? null;
 }

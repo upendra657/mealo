@@ -122,12 +122,12 @@ export async function deleteBurn(id: string): Promise<void> {
 // -------------------------------------------------------------- reads
 
 /** Totals on or after `fromMs`, oldest first. */
-export async function burnsSince(fromMs: number): Promise<Burn[]> {
+export async function burnsSince(fromMs: number, profileId = activeProfile()): Promise<Burn[]> {
   return db.query<Burn>(
     `SELECT id, measured_at, kcal, note FROM burns
       WHERE profile_id = ? AND deleted_at IS NULL AND measured_at >= ?
       ORDER BY measured_at ASC`,
-    [activeProfile(), fromMs],
+    [profileId, fromMs],
   );
 }
 
@@ -176,10 +176,10 @@ export async function burnOn(dayStart: number): Promise<Burn | null> {
  */
 const targetsDb = scopedDb('nutritionist');
 
-export async function goalBurn(): Promise<number | null> {
+export async function goalBurn(profileId = activeProfile()): Promise<number | null> {
   const rows = await targetsDb.query<{ burn_kcal: number | null }>(
     'SELECT burn_kcal FROM targets WHERE id = ? AND deleted_at IS NULL',
-    [activeProfile()],
+    [profileId],
   );
   return rows[0]?.burn_kcal ?? null;
 }

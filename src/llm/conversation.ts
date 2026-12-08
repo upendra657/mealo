@@ -25,8 +25,8 @@ import type { ChatMessage, ProviderConfig } from './types';
  * key encodes both, "<profile>:<agent>", rather than adding a column to a
  * table whose primary key already identifies exactly one row.
  */
-function summaryKey(agent: Agent): string {
-  return `${activeProfile()}:${agent}`;
+function summaryKey(agent: Agent, profileId: string): string {
+  return `${profileId}:${agent}`;
 }
 
 /** Turns kept verbatim before summarisation kicks in. */
@@ -45,13 +45,14 @@ export type StoredMessage = {
 export async function loadThread(
   agent: Agent,
   limit = 50,
+  profileId = activeProfile(),
 ): Promise<StoredMessage[]> {
-  const db = scopedDb(agent);
+  const db = scopedDb(agent, () => profileId);
   const rows = await db.query<StoredMessage>(
     `SELECT * FROM messages
       WHERE profile_id = ? AND agent = ? AND deleted_at IS NULL
       ORDER BY created_at DESC LIMIT ?`,
-    [activeProfile(), agent, limit],
+    [profileId, agent, limit],
   );
   return rows.reverse();
 }
@@ -60,8 +61,9 @@ export async function appendMessage(
   agent: Agent,
   role: StoredMessage['role'],
   content: string,
+  profileId = activeProfile(),
 ): Promise<string> {
-  const db = scopedDb(agent);
+  const db = scopedDb(agent, () => profileId);
   return db.insert('messages', {
     agent,
     role,
@@ -71,26 +73,27 @@ export async function appendMessage(
   });
 }
 
-export async function clearThread(agent: Agent): Promise<void> {
-  const db = scopedDb(agent);
+export async function clearThread(agent: Agent, profileId = activeProfile()): Promise<void> {
+  const db = scopedDb(agent, () => profileId);
   const rows = await db.query<{ id: string }>(
     `SELECT id FROM messages
       WHERE profile_id = ? AND agent = ? AND deleted_at IS NULL`,
-    [activeProfile(), agent],
+    [profileId, agent],
   );
   for (const r of rows) await db.softDelete('messages', r.id);
   await db.run('DELETE FROM conversation_summaries WHERE id = ?', [
-    summaryKey(agent),
+    summaryKey(agent, profileId),
   ]);
 }
 
 async function getSummary(
   agent: Agent,
+  profileId: string,
 ): Promise<{ summary: string; uptoMsgId: string | null } | null> {
-  const db = scopedDb(agent);
+  const db = scopedDb(agent, () => profileId);
   const rows = await db.query<{ summary: string; upto_msg_id: string | null }>(
     'SELECT summary, upto_msg_id FROM conversation_summaries WHERE id = ?',
-    [summaryKey(agent)],
+    [summaryKey(agent, profileId)],
   );
   const row = rows[0];
   return row ? { summary: row.summary, uptoMsgId: row.upto_msg_id } : null;
@@ -100,17 +103,18 @@ async function putSummary(
   agent: Agent,
   summary: string,
   uptoMsgId: string,
+  profileId: string,
 ): Promise<void> {
-  const db = scopedDb(agent);
-  const existing = await getSummary(agent);
+  const db = scopedDb(agent, () => profileId);
+  const existing = await getSummary(agent, profileId);
   if (existing) {
-    await db.update('conversation_summaries', summaryKey(agent), {
+    await db.update('conversation_summaries', summaryKey(agent, profileId), {
       summary,
       upto_msg_id: uptoMsgId,
     });
   } else {
     await db.insert('conversation_summaries', {
-      id: summaryKey(agent),
+      id: summaryKey(agent, profileId),
       summary,
       upto_msg_id: uptoMsgId,
     });
@@ -126,9 +130,10 @@ async function putSummary(
 export async function maybeSummarise(
   agent: Agent,
   cfg: ProviderConfig,
+  profileId = activeProfile(),
 ): Promise<void> {
-  const thread = await loadThread(agent, 200);
-  const existing = await getSummary(agent);
+  const thread = await loadThread(agent, 200, profileId);
+  const existing = await getSummary(agent, profileId);
 
   const startIdx = existing?.uptoMsgId
     ? thread.findIndex((m) => m.id === existing.uptoMsgId) + 1
@@ -165,10 +170,12 @@ export async function maybeSummarise(
   });
 
   const text = result.text.trim();
-  if (text) await putSummary(agent, text, toCompress[toCompress.length - 1].id);
+  if (text) await putSummary(agent, text, toCompress[toCompress.length - 1].id, profileId);
 }
 
 export type ContextOptions = {
+  /** Captured by the caller before any asynchronous work in this turn. */
+  profileId?: string;
   agent: Agent;
   systemPrompt: string;
   /** De-identified facts from domain/state.ts. */
@@ -186,7 +193,7 @@ export type ContextOptions = {
 export async function buildContext(
   opts: ContextOptions,
 ): Promise<ChatMessage[]> {
-  const { agent, systemPrompt, stateSlice, userMessage } = opts;
+  const { agent, systemPrompt, stateSlice, userMessage, profileId = activeProfile() } = opts;
 
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
@@ -201,7 +208,7 @@ export async function buildContext(
     });
   }
 
-  const summary = await getSummary(agent);
+  const summary = await getSummary(agent, profileId);
   if (summary) {
     messages.push({
       role: 'system',
@@ -209,7 +216,7 @@ export async function buildContext(
     });
   }
 
-  const thread = await loadThread(agent, 200);
+  const thread = await loadThread(agent, 200, profileId);
   const startIdx = summary?.uptoMsgId
     ? thread.findIndex((m) => m.id === summary.uptoMsgId) + 1
     : Math.max(0, thread.length - VERBATIM_TURNS);

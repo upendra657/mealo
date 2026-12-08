@@ -293,11 +293,11 @@ export function weekData(cur: WeekFigures, prev: WeekFigures | null) {
  * A week and the week before it, read from the record. Only as far back as
  * that week needs: the record is read again for each week the arrows reach.
  */
-export async function readWeek(start: string, now = new Date()): Promise<{ cur: WeekFigures; prev: WeekFigures }> {
+export async function readWeek(start: string, now = new Date(), profileId = activeProfile()): Promise<{ cur: WeekFigures; prev: WeekFigures }> {
   const today = isoOf(now);
   const from = addDays(start, -LEAD_DAYS);
   const n = Math.round((dateOf(today).getTime() - dateOf(from).getTime()) / DAY) + 1;
-  const x = await collectExport('full', n, now);
+  const x = await collectExport('full', n, now, profileId);
   return { cur: weekFigures(x, start), prev: weekFigures(x, addDays(start, -7)) };
 }
 
@@ -316,17 +316,17 @@ export async function readWeek(start: string, now = new Date()): Promise<{ cur: 
  */
 export type KeptWeek = WeekText & { at: number; basis: string };
 
-const keyOf = (what: string, start?: string) => `week.${what}.${activeProfile()}${start ? `.${start}` : ''}`;
+const keyOf = (profileId: string, what: string, start?: string) => `week.${what}.${profileId}${start ? `.${start}` : ''}`;
 
 export const basisOf = (data: ReturnType<typeof weekData>) => JSON.stringify(data);
 
-export async function keptWeek(start: string): Promise<KeptWeek | null> {
-  return (await kvGet<KeptWeek>(keyOf('text', start))) ?? null;
+export async function keptWeek(start: string, profileId = activeProfile()): Promise<KeptWeek | null> {
+  return (await kvGet<KeptWeek>(keyOf(profileId, 'text', start))) ?? null;
 }
 
-export async function keepWeek(start: string, text: WeekText, basis: string): Promise<KeptWeek> {
+export async function keepWeek(start: string, text: WeekText, basis: string, profileId = activeProfile()): Promise<KeptWeek> {
   const kept = { ...text, at: Date.now(), basis };
-  await kvSet(keyOf('text', start), kept);
+  await kvSet(keyOf(profileId, 'text', start), kept);
   return kept;
 }
 
@@ -334,22 +334,22 @@ export async function keepWeek(start: string, text: WeekText, basis: string): Pr
  * Whether Ask Mealo writes the latest week by itself when Ask Mealo is
  * opened. Off until chosen, per person: it spends a request on a key.
  */
-export async function writesItself(): Promise<boolean> {
-  return (await kvGet<boolean>(keyOf('auto'))) === true;
+export async function writesItself(profileId = activeProfile()): Promise<boolean> {
+  return (await kvGet<boolean>(keyOf(profileId, 'auto'))) === true;
 }
 
-export async function setWritesItself(on: boolean): Promise<void> {
-  await kvSet(keyOf('auto'), on);
+export async function setWritesItself(on: boolean, profileId = activeProfile()): Promise<void> {
+  await kvSet(keyOf(profileId, 'auto'), on);
 }
 
 /**
  * The latest week Ask Mealo has put in the thread. A week arrives once, on
  * the first opening after it ends; after that it is a tap on "Your week".
  */
-export async function weekShown(): Promise<string | null> {
-  return (await kvGet<string>(keyOf('shown'))) ?? null;
+export async function weekShown(profileId = activeProfile()): Promise<string | null> {
+  return (await kvGet<string>(keyOf(profileId, 'shown'))) ?? null;
 }
 
-export async function markWeekShown(start: string): Promise<void> {
-  await kvSet(keyOf('shown'), start);
+export async function markWeekShown(start: string, profileId = activeProfile()): Promise<void> {
+  await kvSet(keyOf(profileId, 'shown'), start);
 }

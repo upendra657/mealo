@@ -106,8 +106,7 @@ function daysAgo(ts: number): number {
 }
 
 /** Gathers the facts. Reads widely — this is the one agent allowed to. */
-export async function collectFacts(): Promise<StateFacts> {
-  const me = activeProfile();
+export async function collectFacts(me = activeProfile()): Promise<StateFacts> {
 
   // The same plan the Meds screen draws, from Ask Mealo's own reads. Not
   // "every row not stopped": a finished course of antibiotics is not stopped,
@@ -477,9 +476,8 @@ export function deriveFlags(facts: StateFacts): string[] {
  * thing the other two agents can read about the person's condition, so mixing
  * two people into one row would put her symptoms in front of his Thali.
  */
-export async function refreshCurrentState(): Promise<CurrentState> {
-  const me = activeProfile();
-  const facts = await collectFacts();
+export async function refreshCurrentState(me = activeProfile()): Promise<CurrentState> {
+  const facts = await collectFacts(me);
   const summary = renderSlice(facts);
   const flags = JSON.stringify(deriveFlags(facts));
 

@@ -32,6 +32,7 @@ import {
   loadThread,
   maybeSummarise,
 } from '../llm/conversation';
+import { activeProfile } from '../lib/active-profile';
 import { chat } from '../llm/adapter';
 import { LlmError } from '../llm/types';
 import { isConfigured, loadSettings, type Settings } from '../settings/store';
@@ -163,6 +164,8 @@ export function Doctor({
   /** Which day Track meals opens on: a plan's "View" goes to its own day. */
   setDayStart: (dayStart: number | null) => void;
 }) {
+  // App keys the shell by profile: keep this owner even after the screen unmounts.
+  const [profileId] = useState(activeProfile);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [thread, setThread] = useState<Item[]>([]);
   /** The pill whose question the bar is answering, if any. */
@@ -195,23 +198,23 @@ export function Doctor({
   const endRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
-    const facts = await collectFacts();
+    const facts = await collectFacts(profileId);
     setSlice(renderSlice(facts));
-    setSymptoms(await openSymptoms());
-    const plan = await readMedsDay();
+    setSymptoms(await openSymptoms(profileId));
+    const plan = await readMedsDay(undefined, undefined, profileId);
     setDueNow(plan.groups.some((g) => g.doses.some((p) => p.state === 'due')));
-    await refreshCurrentState();
-  }, []);
+    await refreshCurrentState(profileId);
+  }, [profileId]);
 
   useEffect(() => {
     void loadSettings().then(setSettings);
     void showsWorking().then(setWorking);
     void (async () => {
-      setThread(entriesFrom(await loadThread('doctor')));
+      setThread(entriesFrom(await loadThread('doctor', 50, profileId)));
       setLoaded(true);
       await refresh();
     })();
-  }, [refresh]);
+  }, [refresh, profileId]);
 
   // The week that has just ended, once: on the first opening after it ends,
   // or whenever the Sunday reminder is what opened the app. A week with
@@ -223,18 +226,18 @@ export function Doctor({
     let live = true;
     void (async () => {
       const start = latestWeek(isoOf(new Date()));
-      if (!openWeek && (await weekShown()) === start) return;
+      if (!openWeek && (await weekShown(profileId)) === start) return;
       onWeekOpened?.();
-      const weeks = await readWeek(start).catch(() => null);
+      const weeks = await readWeek(start, undefined, profileId).catch(() => null);
       if (!live || !weeks) return;
-      await markWeekShown(start);
+      await markWeekShown(start, profileId);
       if (!weeks.cur.any) return;
       setThread((t) => (t.some((x) => x.kind === 'week' && x.start === start) ? t : [...t, { kind: 'week', id: nextId.current++, at: Date.now(), start, weeks }]));
     })();
     return () => {
       live = false;
     };
-  }, [loaded, openWeek, onWeekOpened]);
+  }, [loaded, openWeek, onWeekOpened, profileId]);
 
   /** "Ask about this week": the bar starts the question, the person finishes it. */
   const askAboutWeek = (start: string) => {
@@ -289,8 +292,8 @@ export function Doctor({
       { kind: 'asked', text, at: Date.now() },
       { kind: 'stop', text: s.message, title: s.title, at: Date.now() },
     ]);
-    await appendMessage('doctor', 'user', text);
-    await appendMessage('doctor', 'assistant', s.message);
+    await appendMessage('doctor', 'user', text, profileId);
+    await appendMessage('doctor', 'assistant', s.message, profileId);
   };
 
   const send = async (typed = input) => {
@@ -320,8 +323,8 @@ export function Doctor({
         { kind: 'asked', text, at: Date.now() },
         { kind: 'stop', text: flagged.message, at: Date.now() },
       ]);
-      await appendMessage('doctor', 'user', text);
-      await appendMessage('doctor', 'assistant', flagged.message);
+      await appendMessage('doctor', 'user', text, profileId);
+      await appendMessage('doctor', 'assistant', flagged.message, profileId);
       return;
     }
 
@@ -329,10 +332,10 @@ export function Doctor({
     // change to a medicine, a diagnosis. Like the red flags, each ends the
     // turn here, in code, and reaches someone who never set up a provider.
     const gated = gate(text, {
-      calorieTarget: (await loadTargets()).energy_kcal,
+      calorieTarget: (await loadTargets(profileId)).energy_kcal,
       // Seven weeks back: the weight signal compares readings four to six
       // weeks apart, and needs the older one.
-      weights: (await weightsSince(daysBack(49))).map((w) => ({ at: w.measured_at, kg: w.kg })),
+      weights: (await weightsSince(daysBack(49), profileId)).map((w) => ({ at: w.measured_at, kg: w.kg })),
     });
     if (gated) {
       await stopWith(text, gated);
@@ -412,7 +415,7 @@ export function Doctor({
     // Logging a meal in another tab and coming back here must not leave
     // Ask Mealo answering from stale facts — which is exactly how it ends up
     // giving textbook advice about a dinner it cannot see.
-    const freshFacts = await collectFacts();
+    const freshFacts = await collectFacts(profileId);
     // With nothing tracked there is nothing to answer from, and an assistant
     // that answers anyway is a free stand-in doctor, which is what this is
     // built not to be.
@@ -421,7 +424,7 @@ export function Doctor({
         freshFacts.mealsToday.length > 0 ||
         freshFacts.medications.length > 0 ||
         freshFacts.openSymptoms.length > 0 ||
-        (await weightsSince(0)).length > 0,
+        (await weightsSince(0, profileId)).length > 0,
     );
     if (empty) {
       await stopWith(text, empty);
@@ -431,16 +434,17 @@ export function Doctor({
     setThread((t) => [...t, { kind: 'asked', text, at: Date.now() }]);
     setBusy(true);
     try {
-      await appendMessage('doctor', 'user', text);
+      await appendMessage('doctor', 'user', text, profileId);
       const freshSlice = renderSlice(freshFacts);
       setSlice(freshSlice);
       // The figures go up before the model is asked, so they are on screen
       // while it works and are plainly not its doing.
-      const targets = await loadTargets();
+      const targets = await loadTargets(profileId);
       const figures = figuresFor(text, freshFacts, targets);
       if (figures) setThread((t) => [...t, { kind: 'figures', id: nextId.current++, figures }]);
       const messages = await buildContext({
         agent: 'doctor',
+        profileId,
         systemPrompt: SYSTEM_PROMPT,
         stateSlice: [freshSlice, figures && figuresNote(figures), unlogged && NOTHING_LOGGED].filter(Boolean).join('\n\n') || null,
         userMessage: text,
@@ -448,7 +452,7 @@ export function Doctor({
       // Each period is read once per question, however many tools ask for it.
       const periods = new Map<number, Promise<ExportInput>>();
       const read = (days: number) => {
-        if (!periods.has(days)) periods.set(days, collectExport('full', days));
+        if (!periods.has(days)) periods.set(days, collectExport('full', days, undefined, profileId));
         return periods.get(days)!;
       };
       let open: OpenReport | undefined;
@@ -530,7 +534,7 @@ export function Doctor({
         claims.removed.length > 0 && NOT_SAVED,
       ].filter((x): x is string => typeof x === 'string');
       if (notes.length) setThread((t) => [...t, ...notes.map((note) => ({ kind: 'note' as const, id: nextId.current++, text: note }))]);
-      await appendMessage('doctor', 'assistant', reply);
+      await appendMessage('doctor', 'assistant', reply, profileId);
       const worked = buildWorking(loop, { figures: checked.removed, doses: filtered.removed.length, claims: claims.removed });
       setThread((t) => [...t, { kind: 'answer', text: reply, at: Date.now(), working: worked }]);
       // The same cards the pills open, already holding the person's words.
@@ -549,7 +553,7 @@ export function Doctor({
           ),
         ]);
       }
-      void maybeSummarise('doctor', settings).catch(() => {});
+      void maybeSummarise('doctor', settings, profileId).catch(() => {});
     } catch (e) {
       if (e instanceof LlmError) setError({ title: e.message, detail: e.body });
       else setError({ title: e instanceof Error ? e.message : String(e) });
@@ -628,7 +632,7 @@ export function Doctor({
             <button
               className="link link--muted am-clear"
               onClick={async () => {
-                await clearThread('doctor');
+                await clearThread('doctor', profileId);
                 setThread([]);
                 setShowSlice(false);
               }}

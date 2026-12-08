@@ -28,6 +28,7 @@
  * lets the wording be tested without a database.
  */
 
+import { activeProfile } from '../lib/active-profile';
 import { localDayKey } from './day';
 import {
   addDays,
@@ -484,7 +485,7 @@ export function periodDays(n: number, today: string): string[] {
  * print: a Meals file that silently skipped the medicine queries would be a
  * second code path to keep honest, for a saving nobody would notice.
  */
-export async function collectExport(scope: Scope, nDays: number, now = new Date()): Promise<ExportInput> {
+export async function collectExport(scope: Scope, nDays: number, now = new Date(), profileId = activeProfile()): Promise<ExportInput> {
   const today = localDayKey(now.getTime());
   const days = periodDays(nDays, today);
   const inPeriod = new Set(days);
@@ -492,18 +493,18 @@ export async function collectExport(scope: Scope, nDays: number, now = new Date(
   const toMs = dateOf(addDays(today, 1)).getTime();
 
   const [targets, gw, gb, mealRows, weightRows, burnRows, log, active, stopped, episodes, symptomRows, intakes] = await Promise.all([
-    loadTargets(),
-    goalWeight(),
-    goalBurn(),
-    mealsBetween(fromMs, toMs),
-    weightsSince(fromMs),
-    burnsSince(fromMs),
-    readLog(days[0], today, now),
-    listActive(),
-    listStopped(),
-    listEpisodes(),
-    recentSymptoms(days.length + 1),
-    takenBetween(fromMs, toMs),
+    loadTargets(profileId),
+    goalWeight(profileId),
+    goalBurn(profileId),
+    mealsBetween(fromMs, toMs, profileId),
+    weightsSince(fromMs, profileId),
+    burnsSince(fromMs, profileId),
+    readLog(days[0], today, now, profileId),
+    listActive(profileId),
+    listStopped(profileId),
+    listEpisodes(profileId),
+    recentSymptoms(days.length + 1, profileId),
+    takenBetween(fromMs, toMs, profileId),
   ]);
 
   const meals: ExportMeal[] = mealRows.map(({ meal, items }) => ({
@@ -539,7 +540,7 @@ export async function collectExport(scope: Scope, nDays: number, now = new Date(
   const listed = [...active, ...stopped.filter((m) => m.ended_on && inPeriod.has(m.ended_on))];
   const medicines: ExportMedicine[] = [];
   for (const m of listed) {
-    const d = await medicineDetail(m.id);
+    const d = await medicineDetail(m.id, profileId);
     if (!d) continue;
     const live = d.doses.filter((x) => !x.deleted_at);
     const s = live[0] ? scheduleOf(live[0].freq ?? null, live[0].freq_days ?? null, live[0].freq_from ?? null) : null;

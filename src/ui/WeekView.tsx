@@ -13,6 +13,7 @@
  * red on a change: a colour would be the app praising or scolding a week.
  */
 
+import { activeProfile } from '../lib/active-profile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { entryTime } from '../domain/chat';
 import { addDays, isoOf } from '../domain/doses';
@@ -169,6 +170,7 @@ function Written({ text, stale, onAgain }: { text: KeptWeek; stale: boolean; onA
  * never spends a request without a tap.
  */
 function WeekBody({ start, settings, auto, weeks: given }: { start: string; settings: Settings | null; auto?: boolean; weeks?: Weeks }) {
+  const [profileId] = useState(activeProfile);
   const [weeks, setWeeks] = useState<Weeks | null>(given ?? null);
   const [text, setText] = useState<KeptWeek | null>(null);
   const [itself, setItself] = useState(false);
@@ -183,7 +185,7 @@ function WeekBody({ start, settings, auto, weeks: given }: { start: string; sett
     let live = true;
     void (async () => {
       try {
-        const [w, kept, on] = await Promise.all([given ? Promise.resolve(given) : readWeek(start), keptWeek(start), writesItself()]);
+        const [w, kept, on] = await Promise.all([given ? Promise.resolve(given) : readWeek(start, undefined, profileId), keptWeek(start, profileId), writesItself(profileId)]);
         if (!live) return;
         setWeeks(w);
         setText(kept);
@@ -195,7 +197,7 @@ function WeekBody({ start, settings, auto, weeks: given }: { start: string; sett
     return () => {
       live = false;
     };
-  }, [start, given]);
+  }, [start, given, profileId]);
 
   const write = useCallback(async () => {
     if (!weeks || !settings) return;
@@ -204,13 +206,13 @@ function WeekBody({ start, settings, auto, weeks: given }: { start: string; sett
     try {
       const data = weekData(weeks.cur, weeks.prev);
       const res = await chat(settings, { messages: weekMessages(data), temperature: 0.2, maxTokens: 500 });
-      setText(await keepWeek(start, readWeekText(res.text, data), basisOf(data)));
+      setText(await keepWeek(start, readWeekText(res.text, data), basisOf(data), profileId));
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
     } finally {
       setWriting(false);
     }
-  }, [weeks, settings, start]);
+  }, [weeks, settings, start, profileId]);
 
   // Once per showing, and only for a week with something in it.
   useEffect(() => {
@@ -249,7 +251,7 @@ function WeekBody({ start, settings, auto, weeks: given }: { start: string; sett
               <button
                 className="am-more"
                 onClick={async () => {
-                  await setWritesItself(true);
+                  await setWritesItself(true, profileId);
                   setItself(true);
                   void write();
                 }}
@@ -323,10 +325,11 @@ export function WeekSheet({
   onClose: () => void;
   onAsk: (start: string) => void;
 }) {
+  const [profileId] = useState(activeProfile);
   const [itself, setItself] = useState(false);
   useEffect(() => {
-    if (open) void writesItself().then(setItself);
-  }, [open]);
+    if (open) void writesItself(profileId).then(setItself);
+  }, [open, profileId]);
 
   const start = addDays(latestWeek(isoOf(new Date())), -7 * i);
   return (
@@ -347,7 +350,7 @@ export function WeekSheet({
         role="switch"
         aria-checked={itself}
         onClick={async () => {
-          await setWritesItself(!itself);
+          await setWritesItself(!itself, profileId);
           setItself(!itself);
         }}
       >

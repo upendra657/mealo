@@ -6,6 +6,8 @@
  * not the test.
  */
 
+import { profileAsync } from './profile-async';
+import { profileChat } from './profile-chat';
 import { initDb, query, run as sql, describeDatabase, inspectBackup, keepWeeklyCopy, makeBackup, restoreBackup, run } from '../../src/db/client';
 import { listCopies, snapshotFile } from '../../src/db/snapshots';
 import { lastBackupAt, noteBackup } from '../../src/domain/upkeep';
@@ -2532,6 +2534,8 @@ async function main() {
     check('with no file chosen there is nothing to restore', again === 'Choose a backup file first.', again);
     check('and the phone is as it was', (await everything()) === fp0);
   }
+  await profileAsync(check);
+  await profileChat(check);
 }
 
 main()

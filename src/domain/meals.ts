@@ -594,15 +594,16 @@ export async function mealsOn(dayStart = startOfToday()): Promise<Meal[]> {
 export async function mealsBetween(
   fromMs: number,
   toMs: number,
+  profileId = activeProfile(),
 ): Promise<{ meal: Meal; items: MealItem[] }[]> {
   const meals = await db.query<Meal>(
     `SELECT * FROM meals
       WHERE profile_id = ? AND deleted_at IS NULL
         AND eaten_at >= ? AND eaten_at < ?
       ORDER BY eaten_at ASC`,
-    [activeProfile(), fromMs, toMs],
+    [profileId, fromMs, toMs],
   );
-  const items = await itemsFor(meals.map((m) => m.id));
+  const items = await itemsFor(meals.map((m) => m.id), profileId);
   return meals
     .map((meal) => ({ meal, items: items.filter((i) => i.meal_id === meal.id) }))
     .filter((m) => m.items.length > 0);
@@ -628,13 +629,13 @@ export async function mealRange(
   );
 }
 
-export async function itemsFor(mealIds: string[]): Promise<MealItem[]> {
+export async function itemsFor(mealIds: string[], profileId = activeProfile()): Promise<MealItem[]> {
   if (mealIds.length === 0) return [];
   const holes = mealIds.map(() => '?').join(',');
   return db.query<MealItem>(
     `SELECT * FROM meal_items
       WHERE profile_id = ? AND deleted_at IS NULL AND meal_id IN (${holes})`,
-    [activeProfile(), ...mealIds],
+    [profileId, ...mealIds],
   );
 }
 

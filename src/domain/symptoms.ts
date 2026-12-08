@@ -52,23 +52,23 @@ export async function removeSymptom(id: string): Promise<void> {
 }
 
 /** Still bothering them: logged, not resolved. */
-export async function openSymptoms(): Promise<Symptom[]> {
+export async function openSymptoms(profileId = activeProfile()): Promise<Symptom[]> {
   return db.query<Symptom>(
     `SELECT * FROM symptoms
       WHERE profile_id = ? AND deleted_at IS NULL AND resolved_at IS NULL
       ORDER BY noted_at DESC`,
-    [activeProfile()],
+    [profileId],
   );
 }
 
-export async function recentSymptoms(days = 14): Promise<Symptom[]> {
+export async function recentSymptoms(days = 14, profileId = activeProfile()): Promise<Symptom[]> {
   // Newest first by when it began, not when it was written down (15 Oct
   // 2026): "bloated after lunch", logged at night, sits at lunchtime.
   return db.query<Symptom>(
     `SELECT * FROM symptoms
       WHERE profile_id = ? AND deleted_at IS NULL AND noted_at >= ?
       ORDER BY COALESCE(started_at, noted_at) DESC`,
-    [activeProfile(), Date.now() - days * 86_400_000],
+    [profileId, Date.now() - days * 86_400_000],
   );
 }
 

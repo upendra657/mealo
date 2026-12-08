@@ -106,21 +106,21 @@ export function todayIso(d = new Date()): string {
 // ---------------------------------------------------------------- reads
 
 /** Things being taken right now: not deleted, not stopped. */
-export async function listActive(): Promise<Medication[]> {
+export async function listActive(profileId = activeProfile()): Promise<Medication[]> {
   return db.query<Medication>(
     `SELECT * FROM medications
       WHERE profile_id = ? AND deleted_at IS NULL AND ended_on IS NULL
       ORDER BY name COLLATE NOCASE`,
-    [activeProfile()],
+    [profileId],
   );
 }
 
-export async function listStopped(): Promise<Medication[]> {
+export async function listStopped(profileId = activeProfile()): Promise<Medication[]> {
   return db.query<Medication>(
     `SELECT * FROM medications
       WHERE profile_id = ? AND deleted_at IS NULL AND ended_on IS NOT NULL
       ORDER BY ended_on DESC`,
-    [activeProfile()],
+    [profileId],
   );
 }
 
@@ -552,11 +552,11 @@ export type MedDetail = {
   episode: Episode | null;
 };
 
-export async function medicineDetail(id: string): Promise<MedDetail | null> {
+export async function medicineDetail(id: string, profileId = activeProfile()): Promise<MedDetail | null> {
   const med = (
     await db.query<Medication>('SELECT * FROM medications WHERE id = ? AND profile_id = ?', [
       id,
-      activeProfile(),
+      profileId,
     ])
   )[0];
   if (!med) return null;
@@ -566,10 +566,10 @@ export async function medicineDetail(id: string): Promise<MedDetail | null> {
   const doses = await db.query<PlanDose>(
     `SELECT * FROM med_doses
       WHERE profile_id = ? AND medication_id = ? AND deleted_at IS NULL ORDER BY position`,
-    [activeProfile(), id],
+    [profileId, id],
   );
   const episode = med.episode_id
-    ? ((await listEpisodes()).find((e) => e.id === med.episode_id) ?? null)
+    ? ((await listEpisodes(profileId)).find((e) => e.id === med.episode_id) ?? null)
     : null;
   return {
     med,
@@ -640,8 +640,8 @@ export async function setLongTerm(id: string, on: boolean): Promise<void> {
 export type MedsDay = DayPlan<Medication>;
 
 /** What this person takes on `day`, and what has been ticked. */
-export async function readMedsDay(day = medDay(), now = new Date()): Promise<MedsDay> {
-  const me = activeProfile();
+export async function readMedsDay(day = medDay(), now = new Date(), profileId = activeProfile()): Promise<MedsDay> {
+  const me = profileId;
   const [meds, doses, episodes, intake] = await Promise.all([
     db.query<Medication>(
       `SELECT * FROM medications
@@ -653,7 +653,7 @@ export async function readMedsDay(day = medDay(), now = new Date()): Promise<Med
       `SELECT * FROM med_doses WHERE profile_id = ? AND deleted_at IS NULL ORDER BY position`,
       [me],
     ),
-    listEpisodes(),
+    listEpisodes(profileId),
     db.query<PlanIntake>(`${TICKS} AND e.for_day = ?`, [me, day]),
   ]);
   return planDay(day, meds, doses, episodes, intake, now);
@@ -671,14 +671,14 @@ export async function readMedsDay(day = medDay(), now = new Date()): Promise<Med
  * the dose's; a tick made late is counted late, the same limit as a meal
  * logged late.
  */
-export async function takenBetween(fromMs: number, toMs: number): Promise<{ at: number; medicine: string }[]> {
+export async function takenBetween(fromMs: number, toMs: number, profileId = activeProfile()): Promise<{ at: number; medicine: string }[]> {
   const rows = await db.query<{ at: number; name: string; strength: string | null }>(
     `SELECT e.taken_at AS at, m.name AS name, m.dose_text AS strength
        FROM intake_events e JOIN medications m ON m.id = e.medication_id
       WHERE e.profile_id = ? AND e.deleted_at IS NULL AND e.status = 'taken'
         AND e.taken_at >= ? AND e.taken_at < ?
       ORDER BY e.taken_at`,
-    [activeProfile(), fromMs, toMs],
+    [profileId, fromMs, toMs],
   );
   return rows.map((r) => ({ at: r.at, medicine: [r.name, r.strength].filter(Boolean).join(' ') }));
 }
@@ -708,15 +708,15 @@ export async function cycleDose(p: PlannedDose<Medication>, day: string): Promis
  * including the replaced ones, because on the days before an edit those rows
  * were the schedule. planDay holds each to its dates.
  */
-export async function readLog(from: string, to: string, now = new Date()): Promise<Log<Medication>> {
-  const me = activeProfile();
+export async function readLog(from: string, to: string, now = new Date(), profileId = activeProfile()): Promise<Log<Medication>> {
+  const me = profileId;
   const [meds, doses, episodes, intake] = await Promise.all([
     db.query<Medication>(
       'SELECT * FROM medications WHERE profile_id = ? AND deleted_at IS NULL',
       [me],
     ),
     db.query<PlanDose>('SELECT * FROM med_doses WHERE profile_id = ?', [me]),
-    listEpisodes(),
+    listEpisodes(profileId),
     db.query<PlanIntake & { for_day: string }>(
       `${TICKS} AND e.for_day >= ? AND e.for_day <= ?`,
       [me, from, to],
@@ -753,12 +753,12 @@ export async function markDose(
 
 // ------------------------------------------------------------ sickness
 
-export async function listEpisodes(): Promise<Episode[]> {
+export async function listEpisodes(profileId = activeProfile()): Promise<Episode[]> {
   return db.query<Episode>(
     `SELECT * FROM sick_episodes
       WHERE profile_id = ? AND deleted_at IS NULL
       ORDER BY started_on DESC`,
-    [activeProfile()],
+    [profileId],
   );
 }
 
