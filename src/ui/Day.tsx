@@ -94,6 +94,7 @@ export function Day({
   const edit = (item: MealItem, slot: SlotId) => {
     setDraft({
       mode: 'edit',
+      logged: item,
       itemId: item.id,
       mealId: item.meal_id,
       foodId: item.food_id,

@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   draftFor,
+  draftFromLogged,
+  type MealItem,
   guessMealType,
   repriceItem,
   saveMeal,
@@ -31,7 +33,6 @@ import {
   dishNamed,
   isListFood,
   matchFood,
-  scaleMacros,
   searchFoods,
   type Food,
 } from '../domain/foods';
@@ -112,6 +113,7 @@ const SHOW_ADD_ROW = true;
  */
 export type Draft = {
   mode: 'edit';
+  logged: MealItem;
   itemId: string;
   mealId: string;
   foodId: string | null;
@@ -184,32 +186,7 @@ export function LogFlow({
       // A sample dish is found by its id: its name may also be one of the
       // person's own dishes now, which the match above would prefer.
       if (!food && isListFood(editing.foodId)) food = await sampleFood(editing.foodId!);
-      if (food) {
-        setItem({ ...(await draftFor(food, editing.quantity, editing.measure)), label: editing.label });
-        return;
-      }
-      const res = await resolveFor(editing.foodId, editing.quantity, editing.measure);
-      setItem({
-        label: editing.label,
-        quantity: editing.quantity,
-        unit: res.measure,
-        food,
-        grams: res.grams,
-        basis: res.basis,
-        portionNote: res.note,
-        portionMeasured: res.measured,
-        matchScore: food ? 1 : 0,
-        source: food ? 'matched' : 'direct',
-        ...(food
-          ? scaleMacros(food, res.grams)
-          : {
-              energy_kcal: null,
-              protein_g: null,
-              fat_g: null,
-              carbs_g: null,
-              fibre_g: null,
-            }),
-      });
+      setItem(draftFromLogged(editing.logged, food));
     })();
   }, [editing]);
 
@@ -657,6 +634,7 @@ function DishStep({
   onSave: () => void;
   onEdit: () => void;
 }) {
+  const toast = useToast();
   const [picker, setPicker] = useState<'qty' | 'meas' | 'slot' | null>(null);
   const [late, setLate] = useState(false);
   const isToday = daysFromToday(day) === 0;
@@ -718,7 +696,11 @@ function DishStep({
   }, [food, sample]);
 
   const reprice = async (change: { quantity?: number; unit?: string | null }) => {
-    setItem(await repriceItem(item, change));
+    try {
+      setItem(await repriceItem(item, change));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
   };
 
   /**

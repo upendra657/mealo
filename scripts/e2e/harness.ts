@@ -11,6 +11,7 @@ import { profileChat } from './profile-chat';
 import { medicinePrivate } from './medicine-private';
 import { privacy } from './privacy';
 import { syncSession } from './sync-session';
+import { mealHistory } from './meal-history';
 import { initDb, query, run as sql, describeDatabase, inspectBackup, keepWeeklyCopy, makeBackup, restoreBackup, run } from '../../src/db/client';
 import { listCopies, snapshotFile } from '../../src/db/snapshots';
 import { lastBackupAt, noteBackup } from '../../src/domain/upkeep';
@@ -2541,6 +2542,7 @@ async function main() {
   await medicinePrivate(check);
   await privacy(check);
   await syncSession(check);
+  await mealHistory(check);
 }
 
 main()

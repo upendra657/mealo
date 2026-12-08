@@ -93,6 +93,8 @@ export const ZERO: Macros = {
 
 /** A parsed item plus whatever the matcher found for it, pre-confirmation. */
 export type DraftItem = {
+  /** Existing log snapshot: keep its figures and missing weight until explicitly repriced. */
+  logged?: MealItem;
   label: string;
   quantity: number | null;
   /** Canonical measure id — see domain/measures.ts. */
@@ -220,7 +222,27 @@ export async function draftFor(food: Food, quantity: number, unit: string | null
 }
 
 /** What a saved item records as its weight: none for a dish never weighed. */
-const weightOf = (it: DraftItem): number | null => (it.food && isServing(it.food) ? null : it.grams);
+const weightOf = (it: DraftItem): number | null => it.logged ? it.logged.net_weight_g : (it.food && isServing(it.food) ? null : it.grams);
+
+/** Editing a saved meal must not silently apply today's library nutrition. */
+export function draftFromLogged(row: MealItem, food: Food | null): DraftItem {
+  return {
+    logged: row, label: row.label, quantity: row.quantity, unit: row.unit, food,
+    grams: row.net_weight_g ?? 0, basis: 'weight',
+    portionNote: 'Amounts and figures saved with this meal', portionMeasured: false,
+    matchScore: food ? 1 : 0, source: row.source,
+    energy_kcal: row.energy_kcal, protein_g: row.protein_g, fat_g: row.fat_g,
+    carbs_g: row.carbs_g, fibre_g: row.fibre_g,
+  };
+}
+
+function scaleLogged(item: DraftItem, ratio: number, quantity: number | null, grams: number | null): DraftItem {
+  const scaled = { ...item.logged!, quantity, net_weight_g: grams };
+  for (const key of ['energy_kcal', 'protein_g', 'fat_g', 'carbs_g', 'fibre_g'] as const) {
+    scaled[key] = item[key] === null ? null : item[key] * ratio;
+  }
+  return draftFromLogged(scaled, item.food);
+}
 
 /** Turn typed text into draft items, using local matching only. */
 export async function draftFromText(text: string): Promise<DraftItem[]> {
@@ -283,6 +305,15 @@ export async function repriceItem(
   const quantity = change.quantity !== undefined ? change.quantity : item.quantity;
   const unit = change.unit !== undefined ? change.unit : item.unit;
 
+  if (item.logged && change.food === undefined) {
+    if (unit === item.unit) {
+      if (quantity === item.quantity) return item;
+      const ratio = (quantity ?? 1) / (item.quantity || 1);
+      return scaleLogged(item, ratio, quantity, item.logged.net_weight_g === null ? null : item.grams * ratio);
+    }
+    if (!food) throw new Error('This dish is no longer in the food table. Keep its saved measure or select a dish before changing units.');
+  }
+
   const { res, macros: scaled } = await priced(food, quantity, unit);
   const macros = scaled
     ? scaled
@@ -309,6 +340,10 @@ export async function repriceItem(
 
 /** Grams edited by hand — keep the number, drop the claim about where it came from. */
 export function withManualGrams(item: DraftItem, grams: number): DraftItem {
+  if (item.logged) {
+    if (!item.logged.net_weight_g) return item;
+    return scaleLogged(item, grams / item.grams, item.quantity, grams);
+  }
   // A dish counted by the dosa has no weight to set: a typed one would be
   // a number its figures do not follow.
   if (item.food && isServing(item.food)) return item;
@@ -495,7 +530,7 @@ export async function updateMealItem(
 ): Promise<void> {
   await db.update('meal_items', itemId, {
     label: item.label,
-    food_id: item.food?.id ?? null,
+    food_id: item.food?.id ?? item.logged?.food_id ?? null,
     quantity: item.quantity,
     unit: item.unit,
     net_weight_g: weightOf(item),
