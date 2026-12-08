@@ -794,7 +794,7 @@ chat, weight and symptom markers were then added through that version's domain
 functions. The fixture contains five profiles, meals/items, medicines/doses,
 custom foods/portions, symptoms, targets and chat; none is a personal record.
 
-**11 compatibility checks passed.** Every row and column across **27 tables**
+**11 compatibility checks passed.** Every row and column across **26 tables**
 had the same SHA-256 fingerprint before and after opening with the new code.
 The old backup restored into a separate fresh browser context with the same
 fingerprint, and both the upgraded database and restored copy survived another
@@ -837,7 +837,7 @@ only after successful checks; the final results are recorded separately below.
   assistant content. No personal records or personal provider credentials were
   sent. The real relay rejected an invalid household with 400 before accessing
   D1; no valid production sync batch or reminder was created by validation.
-- Existing-data compatibility: all 27 table fingerprints were identical across
+- Existing-data compatibility: all 26 table fingerprints were identical across
   the pre-fix database reopen and old-backup restore checks above. No schema or
   remote D1 migration was executed, and no user browser storage was accessed,
   cleared or replaced. The installed app can update normally; reinstalling or
