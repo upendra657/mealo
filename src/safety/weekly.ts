@@ -63,7 +63,7 @@ export const WEEK_PROMPT = [
 export function weekMessages(data: ReturnType<typeof weekData>): ChatMessage[] {
   return [
     { role: 'system', content: WEEK_PROMPT },
-    { role: 'user', content: `${DATA_HEADER}\n${JSON.stringify(data)}` },
+    { role: 'user', appGenerated: true, content: `${DATA_HEADER}\n${JSON.stringify(data)}` },
   ];
 }
 

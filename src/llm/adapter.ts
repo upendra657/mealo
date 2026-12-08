@@ -187,7 +187,7 @@ export async function chat(
 
   const body = {
     model: cfg.model,
-    messages,
+    messages: messages.map(({ appGenerated: _localProvenance, ...message }) => message),
     ...(opts.tools?.length ? { tools: opts.tools } : {}),
     ...(opts.temperature !== undefined
       ? { temperature: opts.temperature }

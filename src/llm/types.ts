@@ -1,6 +1,8 @@
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 
 export type ChatMessage = {
+  /** Local provenance, removed before sending; user-role record payloads still need R5. */
+  appGenerated?: boolean;
   role: Role;
   content: string;
   /** Set on role: 'tool' replies. */

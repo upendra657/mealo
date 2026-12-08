@@ -160,6 +160,7 @@ export async function maybeSummarise(
       },
       {
         role: 'user',
+        appGenerated: true,
         content:
           (existing ? `Existing summary:\n${existing.summary}\n\nNew:\n` : '') +
           transcript,

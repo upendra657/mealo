@@ -79,7 +79,7 @@ export type Identity = {
   names: readonly string[];
 };
 
-export type OutboundMessage = { role: string; content: string };
+export type OutboundMessage = { role: string; content: string; appGenerated?: boolean };
 
 /**
  * Epoch milliseconds: a bare 13-digit number.
@@ -153,7 +153,7 @@ export function deidentify(
     note('secret', secrets);
 
     // App-generated content only. The user's words are theirs.
-    if (m.role !== 'user') {
+    if (m.role !== 'user' || m.appGenerated) {
       let names = 0;
       for (const name of identity.names) {
         if (!name || name.trim().length < 3) continue;

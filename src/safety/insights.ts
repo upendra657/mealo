@@ -73,7 +73,7 @@ export function insightData(x: ExportInput): Record<string, unknown> {
 export function insightMessages(x: ExportInput): ChatMessage[] {
   return [
     { role: 'system', content: INSIGHT_PROMPT },
-    { role: 'user', content: `${DATA_HEADER}\n${JSON.stringify(insightData(x))}` },
+    { role: 'user', appGenerated: true, content: `${DATA_HEADER}\n${JSON.stringify(insightData(x))}` },
   ];
 }
 
