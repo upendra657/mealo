@@ -2094,13 +2094,12 @@ async function main() {
   step('show working');
   {
     const { showsWorking, setShowsWorking } = await import('../../src/domain/working');
-    const { asSent, clearIdentityCache } = await import('../../src/llm/adapter');
+    const { asSent } = await import('../../src/llm/adapter');
     check('Show working is off on a phone where nobody turned it on', (await showsWorking()) === false);
     await setShowsWorking(true);
     check('on once switched on', (await showsWorking()) === true);
     await setShowsWorking(false);
     check('and off again', (await showsWorking()) === false);
-    clearIdentityCache();
     const name = (await listProfiles()).map((p) => p.name).find((n) => n.length > 3) ?? '';
     const sent = await asSent(`DATA\n{"note":"${name} had dal"}`);
     check('"exactly what was sent" is the scrubbed text, without a profile name', !!name && !sent.includes(name) && sent.includes('had dal'), sent);

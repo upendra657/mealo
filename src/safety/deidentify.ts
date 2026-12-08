@@ -126,10 +126,9 @@ function take(text: string, re: RegExp, to: string): [string, number] {
 /**
  * The boundary itself. Pure: same input, same output, no clock, no database.
  *
- * `names` shorter than three characters are skipped. The default profile is
- * called "Me", and replacing that substring everywhere would turn "some" into
- * "so[name]" and every other word containing it — a scrubber that corrupts
- * ordinary English is one somebody will switch off.
+ * Names match whole Unicode words, ignoring case. The default "Me" is omitted
+ * because it is ordinary prose; short real names still need protection. A name
+ * such as Ram must not corrupt a dish such as ramen.
  */
 export function deidentify(
   messages: readonly OutboundMessage[],
@@ -155,9 +154,10 @@ export function deidentify(
     // App-generated content only. The user's words are theirs.
     if (m.role !== 'user' || m.appGenerated) {
       let names = 0;
-      for (const name of identity.names) {
-        if (!name || name.trim().length < 3) continue;
-        const [next, n] = take(content, literal(name.trim()), '[name]');
+      for (const name of [...identity.names].sort((a, b) => b.length - a.length)) {
+        if (!name.trim() || name.trim().toLowerCase() === 'me') continue;
+        const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${literal(name.trim()).source}(?![\\p{L}\\p{N}_])`, 'giu');
+        const [next, n] = take(content, pattern, '[name]');
         content = next;
         names += n;
       }

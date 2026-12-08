@@ -56,42 +56,20 @@ function recordOutbound(url: string, body: unknown, redactions: Redaction[]) {
 }
 
 /**
- * The identifiers this install must never emit.
- *
- * Cached after the first call: the device id and the profile list change
- * roughly never, and a database read in front of every model call would be a
- * silly price for a property that is checked in microseconds.
- *
- * Failing open would defeat the point, so a lookup that throws is treated as
- * "assume everything is secret and scrub what can be recognised by shape" —
- * the shape rules below do not need the identity list at all.
+ * Read the current identities for every request. Profiles can be added, renamed
+ * or restored without reloading the page; a page-lifetime cache leaks new names.
+ * If this read fails, let the request fail before fetch rather than sending
+ * records with an empty redaction list.
  */
-let identityCache: Identity | null = null;
-
-export function clearIdentityCache() {
-  identityCache = null;
-}
-
 async function identity(): Promise<Identity> {
-  if (identityCache) return identityCache;
-  try {
-    const [device, profiles] = await Promise.all([getDeviceId(), listProfiles()]);
-    const household = await loadHousehold().catch(() => null);
-    identityCache = {
-      // 'primary' is excluded on purpose: it is the fixed id every install
-      // shares, so it identifies nobody, and scrubbing a common English word
-      // out of every payload would mangle ordinary sentences.
-      secrets: [
-        device,
-        household?.id ?? '',
-        ...profiles.map((p) => p.id).filter((id) => id !== PRIMARY_PROFILE),
-      ].filter(Boolean),
-      names: profiles.map((p) => p.name).filter(Boolean),
-    };
-  } catch {
-    identityCache = { secrets: [], names: [] };
-  }
-  return identityCache;
+  const [device, profiles, household] = await Promise.all([
+    getDeviceId(), listProfiles(), loadHousehold(),
+  ]);
+  return {
+    // The fixed primary id identifies nobody and is an ordinary English word.
+    secrets: [device, household?.id ?? '', ...profiles.map(p => p.id).filter(id => id !== PRIMARY_PROFILE)].filter(Boolean),
+    names: profiles.map(p => p.name).filter(Boolean),
+  };
 }
 
 /**

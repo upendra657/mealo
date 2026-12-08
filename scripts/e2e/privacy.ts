@@ -1,6 +1,6 @@
 import { activeProfile, setActiveProfileId } from '../../src/lib/active-profile';
-import { createProfile } from '../../src/profiles/store';
-import { chat, clearIdentityCache } from '../../src/llm/adapter';
+import { createProfile, renameProfile } from '../../src/profiles/store';
+import { chat } from '../../src/llm/adapter';
 import { insightMessages } from '../../src/safety/insights';
 import { weekMessages } from '../../src/safety/weekly';
 import { collectExport } from '../../src/domain/export';
@@ -16,10 +16,6 @@ export async function privacy(check: (name: string, ok: boolean) => void) {
   const cfg = { provider: 'ollama', baseUrl: 'https://fixture.invalid/v1', model: 'fixture', apiKey: '' };
   try {
     setActiveProfileId(await createProfile('PrivacyQuasar'));
-    clearIdentityCache();
-    globalThis.fetch = async () => {
-      throw new Error('Use the request-capturing stand-in');
-    };
     globalThis.fetch = async (_url, init) => {
       sent = String(init?.body);
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Synthetic summary' } }] }));
@@ -35,9 +31,18 @@ export async function privacy(check: (name: string, ok: boolean) => void) {
     check('background summary scrubs names from copied conversation records', !sent.includes('PrivacyQuasar') && sent.includes('[name]'));
     await chat(cfg, { messages: [{ role: 'user', content: 'PrivacyQuasar is what I typed' }] });
     check('explicitly typed question keeps its chosen name', sent.includes('PrivacyQuasar is what I typed'));
+    const fresh = await createProfile('LaterNebula');
+    await chat(cfg, { messages: [{ role: 'system', content: `LaterNebula ${fresh}` }] });
+    check('new profile name and id are scrubbed without reloading', !sent.includes('LaterNebula') && !sent.includes(fresh));
+    await renameProfile(fresh, 'Ram');
+    await chat(cfg, { messages: [{ role: 'system', content: 'RAM ate ramen; Ram rested.' }] });
+    check('renamed profile is scrubbed case-insensitively without mangling dishes', sent.includes('[name] ate ramen; [name] rested.'));
+    await renameProfile(fresh, 'Li');
+    await chat(cfg, { messages: [{ role: 'system', content: 'Li likes lime.' }] });
+    check('short real names are scrubbed at word boundaries', sent.includes('[name] likes lime.'));
+
   } finally {
     globalThis.fetch = fetch0;
     setActiveProfileId(original);
-    clearIdentityCache();
   }
 }
