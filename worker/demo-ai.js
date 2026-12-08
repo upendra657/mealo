@@ -26,16 +26,12 @@
  *   - An answer is capped at the longest one Ask Mealo asks for.
  *   - The body is capped in size.
  *
- * What it does not do is count visitors or limit any one of them. Cloudflare's
- * free plan gives a pages.dev site nothing to do that with that does not need
- * a database of its own. The limit that actually holds is the provider's: a
- * free-tier key has a daily allowance and no payment method behind it, so
- * when the allowance is gone the provider answers 429 and nothing is billed.
- * The relay passes that on in words a visitor can act on. One determined
- * person can therefore use up the day for everyone; that is the price of
- * costing nothing, and the demo says how to carry on with your own key.
- *
- * Nothing is logged here: not a question, not an answer, not an address.
+ * Short-lived per-address and aggregate counters now limit bursts in each
+ * Worker isolate. They are not a durable global quota: another isolate or a
+ * distributed caller can still exhaust the shared provider allowance. The
+ * provider's free-tier account remains the final spending boundary.
+ * No questions, answers or addresses are logged. Address counters expire
+ * after one minute and are never persisted.
  */
 
 /** Groq's OpenAI-compatible endpoint, unless AI_BASE_URL says otherwise. */
@@ -53,6 +49,36 @@ const MAX_TOKENS = 2500;
  * short of a body built to burn tokens.
  */
 const MAX_BODY = 160 * 1024;
+// Best-effort per-isolate limits, not a global quota guarantee. Cloudflare sets
+// this address header; retain only short-lived counters, never request contents.
+const MINUTE = 60_000;
+const callers = new Map();
+let total = { minute: -1, count: 0 };
+function allowed(request, now = Date.now()) {
+  const minute = Math.floor(now / MINUTE);
+  if (total.minute !== minute) { total = { minute, count: 0 }; callers.clear(); }
+  const key = request.headers.get('cf-connecting-ip') || 'unknown';
+  const count = callers.get(key) || 0;
+  if (count >= 24 || total.count >= 120 || (!callers.has(key) && callers.size >= 1024)) return false;
+  callers.set(key, count + 1); total.count++;
+  return true;
+}
+
+async function boundedText(request) {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const chunks = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
 /** The fields Ask Mealo sends (src/llm/adapter.ts), and nothing more. */
 const PASSED_ON = ['messages', 'tools', 'tool_choice', 'temperature'];
 
@@ -84,8 +110,8 @@ export default {
     if (request.headers.get('origin') !== url.origin) return fail(403, 'This relay answers the demo\'s own pages only.');
     if (!env.AI_KEY) return fail(503, `The demo has no shared key set up. ${OWN_KEY}`);
 
-    const text = await request.text();
-    if (text.length > MAX_BODY) return fail(413, 'That request is larger than the demo allows.');
+    const text = await boundedText(request);
+    if (text === null) return fail(413, 'That request is larger than the demo allows.');
     let asked;
     try {
       asked = JSON.parse(text);
@@ -95,6 +121,7 @@ export default {
     if (!asked || typeof asked !== 'object' || !Array.isArray(asked.messages) || asked.messages.length === 0) {
       return fail(400, 'The request had no messages.');
     }
+    if (!allowed(request)) return fail(429, `Too many demo requests. Wait a minute. ${OWN_KEY}`, { 'retry-after': '60' });
 
     const body = { model: env.AI_MODEL || DEFAULT_MODEL, stream: false };
     for (const field of PASSED_ON) if (asked[field] !== undefined) body[field] = asked[field];

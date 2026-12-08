@@ -41,10 +41,11 @@ const DEMO = 'https://mealo-demo.example';
 const assets = { fetch: async () => new Response('<!doctype html>the app', { headers: { 'content-type': 'text/html' } }) };
 const env = (over = {}) => ({ AI_KEY: KEY, AI_BASE_URL: BASE, AI_MODEL: 'the-relays-model', ASSETS: assets, ...over });
 const messages = [{ role: 'system', content: 'P' }, { role: 'user', content: 'how was my week' }];
-const post = (body, { origin = DEMO, e = env(), path = '/ai/chat/completions', method = 'POST' } = {}) =>
+let caller = 0;
+const post = (body, { ip = `192.0.2.${++caller}`, origin = DEMO, e = env(), path = '/ai/chat/completions', method = 'POST' } = {}) =>
   relay.fetch(new Request(`${DEMO}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(origin ? { origin } : {}) },
     ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
   }), e);
 const said = [];
@@ -138,6 +139,15 @@ try {
   ok('nothing in the relay logs', !/console\.(log|info|warn|error|debug)/.test(src));
   ok('the routes file sends it /ai and nothing else', JSON.stringify(JSON.parse(readFileSync(new URL('../worker/demo-routes.json', import.meta.url), 'utf8'))) === '{"version":1,"include":["/ai/*"],"exclude":[]}');
   ok('with no settings it points at the provider the app already knows', /DEFAULT_BASE = 'https:\/\/api\.groq\.com\/openai\/v1'/.test(src));
+  next = { status: 200, body: { choices: [{ message: { content: 'fixture' } }] }, headers: {} };
+  for (let i = 0; i < 24; i++) await post({ messages }, { ip: '198.51.100.1' });
+  const beforeLimit = got.length;
+  const limited = await post({ messages }, { ip: '198.51.100.1' });
+  ok('one caller is limited after a bounded burst', limited.status === 429 && limited.headers.get('retry-after') === '60');
+  ok('rate-limited requests never reach the shared provider', got.length === beforeLimit);
+  ok('another caller can still use the demo', (await post({ messages }, { ip: '198.51.100.2' })).status === 200);
+  ok('UTF-8 body bound counts bytes, not code units', (await post({ messages: [{ role: 'user', content: '界'.repeat(60000) }] })).status === 413);
+
 } catch (e) {
   fail++;
   console.log('  FAIL threw —', e.stack ?? e.message);
