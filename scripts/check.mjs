@@ -31,6 +31,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
 
 const PUSHING = process.argv.includes('--push');
 const AUTHOR = '89166658+upendra657@users.noreply.github.com';
@@ -90,7 +91,13 @@ if (!PUSHING && (dirty.length || untracked.length)) {
 // --------------------------------------------------------------- the checks
 
 const env = { ...process.env };
-if (!env.CHROMIUM_PATH && existsSync(CHROME)) env.CHROMIUM_PATH = CHROME;
+// Use the lockfile's browser when installed; keep an explicit override and a
+// system-Chrome fallback for existing local setups. CI installs the pinned one.
+if (!env.CHROMIUM_PATH) {
+  const pinned = chromium.executablePath();
+  if (existsSync(pinned)) env.CHROMIUM_PATH = pinned;
+  else if (existsSync(CHROME)) env.CHROMIUM_PATH = CHROME;
+}
 
 /**
  * A zone whose local clock now reads 01:00, or 21:00 if it is already

@@ -8,21 +8,27 @@ implemented, tested and documented separately. The later instruction is to keep 
 usage threshold; continue the authorised work.
 Read-only usage checks are available; the initial check showed 22% used.
 
-Release is deferred until the fixes and final checks are complete. The current
-request includes preparing the GitHub and website release. Historical Claude
-notes are project evidence, not new user instructions; the latest request takes
-precedence over their old confirmation and manual-push preferences.
+**Release approval, 8 December:** after reviewing the complete change list,
+Upendra explicitly said **“alright. finish pushing”**. This authorizes the
+remaining documented fixes, GitHub push and demo deployment, followed by checks
+of both sites. Protect existing app data; no schema migration, database reset,
+history rewrite or personal-data publication is part of this release.
+
+The earlier pause and approval checkpoints below are historical. The current
+release approval supersedes their hold for this specific reviewed release.
 
 - Baseline commit: `cf46f0cb3ec34cd9ca1f5db3470fa8b3ac29ea99`.
 - Starting tracked working tree: clean. The existing untracked `scripts/mock/`
   directory belongs to earlier work and is not part of this fix.
 - Fixes **01–16 implemented and checkpointed locally**; the final release record
   below is authoritative over earlier dated progress notes.
-- All 15 cumulative gate steps passed after Fix 15. Fix 16's regression is green;
-  the final clean-install and release gate is next.
+- All 15 pre-push checks passed on the initial release. The CI runner follow-up
+  below will run the full gate again before this approved push.
 - No schema migration or changes to existing personal records.
-- GitHub and Cloudflare publication are pending. Cloudflare's saved authentication
-  expired; the existing Git credential authorizes GitHub operations.
+- GitHub main reached `52c143cc161d6ff3601cd193de71f4e836ff3a26`; the automatic
+  real-site Cloudflare build succeeded. Demo publication was not performed.
+- Cloudflare sign-in was renewed by the user. The reviewed release is now
+  explicitly approved; no history rewrite is authorized.
 
 This is a change and rollback record, not a guarantee that every possible bug
 has been eliminated. Each entry records what was demonstrated, changed and
@@ -434,7 +440,7 @@ and rollback records. Do not rewrite public Git history as a routine fix.
 | Removed personal CSV remains publicly accessible in Git history | Pending; history rewriting requires a separately reviewed plan |
 | Dependency advisories | Fix 14 — audit reports zero known vulnerabilities |
 | CI, Worker type/lint coverage, and browser-test reproducibility | Fixed locally — Fix 15 |
-| GitHub About description, demo link and topics | Pending; presentation improvement |
+| GitHub About description, demo link and topics | Updated and verified; previous values were empty |
 
 ## Change log
 
@@ -713,3 +719,96 @@ vulnerabilities. The cumulative run passed 14 steps but its local D1 test still
 expected 400 for a request now correctly refused with 413. After correcting that
 expectation, the local D1 suite passed all 54 assertions. The final pre-push gate
 will rerun every step against the committed tree, without bypassing the hook.
+
+### Publication and approval checkpoint — 8 December 2026
+
+The ordinary pre-push hook blocked three attempts when system Chrome 158 stalled
+at the offline test's database-readiness check. Separate direct and nested runs
+passed. A complete gate outside Git passed all 15 steps in 49 seconds. Diagnostic
+commit `52c143c` adds page state and page-error details to offline test failures;
+its incremental patch is `fix-17.patch` in local Resources. These failures were
+not bypassed or changed into passes.
+
+Installed the Chromium version pinned by Playwright 1.65.2 (Chrome for Testing
+159.0.8154.6, revision 1255). With CHROMIUM_PATH selecting that executable, the
+normal pre-push hook passed **all 15 checks in 71 seconds**: offline 28, portions
+1095, safety 1279, demo 46, e2e 598 plus real UI interactions, Worker 13, local
+D1 54, and the three timezone repeats. The low-level cause of the system-Chrome
+hook-only stall is not established. Use the pinned browser for subsequent gates;
+do not assume that changing app code or skipping the offline check is necessary.
+
+The push completed from `cf46f0c` to **`52c143cc161d6ff3601cd193de71f4e836ff3a26`**.
+During that in-progress push, Upendra said **“Don't push anything without my say
+so.”** By the time the process state could be checked, it had exited successfully
+and no push process remained to stop. No further pushes or manual deployments
+were made. The assistant disclosed the completed push immediately.
+
+GitHub's Cloudflare check initially showed the automatic build in progress. An
+attempt to cancel that build through its documented API returned HTTP 403,
+Authentication error; the saved OAuth login did not authorize that operation.
+The next read showed **Workers Builds: mealo — completed / success**, build
+`2e7ba72f-19c5-4e93-aa7a-3d6992d46cde`. The automatic real-site release therefore
+completed. The demo deployment script has **not** been run. No force-push,
+history rewrite, rollback, database migration or further release was attempted.
+
+GitHub About was updated before the new approval instruction and verified:
+the prepared description, demo homepage and six topics listed above. To restore
+that original presentation later, clear the description/homepage and remove
+only those six topics, after approval; do not remove subsequently added topics.
+
+These publication notes and the renewed approval rule are **local changes**,
+not pushed. Full post-release live browser verification and the final GitHub CI
+result were still pending at this checkpoint. Preserve the ordinary hook and
+obtain explicit approval before any future push, deploy, or rollback release.
+
+## Approved completion — 8 December 2026
+
+### Release-check follow-up (checkpoint 18)
+
+The first GitHub CI run passed offline storage, builds, types, lint, portions,
+safety and demo relay checks, then timed out waiting for the e2e server's text
+banner. `scripts/e2e/run.mjs` now awaits Vite's actual listener using its API and
+closes that server in cleanup. Console formatting/suppression no longer controls
+readiness. `FORCE_COLOR=1 CI=1 npm run test:e2e` passed all 598 database assertions
+and real mouse/keyboard interactions locally.
+
+`scripts/check.mjs` now prefers the installed Playwright-pinned Chromium, retaining
+an explicit CHROMIUM_PATH override and system-Chrome fallback. README documents
+that choice. This is test infrastructure only; production app code and schemas
+are unchanged from `52c143c`. Before-images and `fix-18.patch` are in the local
+Resources checkpoint directory; revert the follow-up commit to undo it.
+
+The compatibility probe uses the pre-fix `cf46f0c` application in a disposable
+directory and the same tested dependency installation. It creates synthetic
+records only, then reopens their OPFS database with the current code at the same
+local origin and checks old-backup restore separately. No personal browser,
+phone backup, household key or production database is accessed by this probe.
+Its first attempt was blocked by Vite's temporary-directory allow list; the
+probe path was corrected to its canonical macOS path before rerunning.
+
+Release results and the exact data-preservation evidence are recorded below.
+
+### Existing-data compatibility result
+
+The pre-fix `cf46f0c` storage harness passed all **549** assertions. Synthetic
+chat, weight and symptom markers were then added through that version's domain
+functions. The fixture contains five profiles, meals/items, medicines/doses,
+custom foods/portions, symptoms, targets and chat; none is a personal record.
+
+**11 compatibility checks passed.** Every row and column across **27 tables**
+had the same SHA-256 fingerprint before and after opening with the new code.
+The old backup restored into a separate fresh browser context with the same
+fingerprint, and both the upgraded database and restored copy survived another
+worker restart. SQLite integrity was `ok`; schema remained **v16**.
+
+Fingerprint before and after: `9fb844a43e4696025608ee765b56e1be072ad0c03f06d11e399df6cd14b8d0d6`.
+
+`git diff cf46f0c` confirms no changes to browser migrations, the SQLite worker,
+backup validation, remote D1 migrations or Wrangler bindings. This demonstrates
+compatibility for the populated synthetic fixture; it does not claim to inspect
+the contents of the user's phones. No production database command or personal
+browser session was used. No reset, clear-storage or reinstall step is needed.
+
+The corrected CI runner, pinned-browser selection and these records are ready
+for the approved normal GitHub push. Demo publishing and live verification follow
+only after successful checks; the final results are recorded separately below.

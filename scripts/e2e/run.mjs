@@ -8,7 +8,8 @@
  * any failure.
  */
 
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'vite';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
@@ -38,24 +39,15 @@ async function loadChromium() {
   );
 }
 
-function startServer() {
-  const proc = spawn(
-    'npx',
-    ['vite', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('vite did not start in 60s')), 60_000);
-    const onData = (buf) => {
-      if (/Local:\s+http/.test(buf.toString())) {
-        clearTimeout(timer);
-        resolve(proc);
-      }
-    };
-    proc.stdout.on('data', onData);
-    proc.stderr.on('data', onData);
-    proc.on('exit', (code) => reject(new Error(`vite exited early (${code})`)));
+async function startServer() {
+  // Await the actual listener. CI may color or suppress Vite's console banner,
+  // so matching "Local: http" in a child process is not a readiness check.
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: PORT, strictPort: true, open: false },
+    logLevel: 'error',
   });
+  try { await server.listen(); return server; }
+  catch (e) { await server.close(); throw e; }
 }
 
 const chromium = await loadChromium();
@@ -114,7 +106,7 @@ try {
   console.error(e instanceof Error ? e.message : String(e));
 } finally {
   await browser?.close();
-  server.kill('SIGTERM');
+  await server.close();
 }
 
 process.exit(exitCode);

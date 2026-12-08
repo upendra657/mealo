@@ -116,7 +116,8 @@ Use Node 24 (`nvm use`), `npm ci`, then `npx playwright install chromium`.
 `npm run check` runs app/Worker types, lint, both builds and every suite, with
 storage and safety tests repeated at another local hour. CI runs the same gate
 on pull requests and pushes to main. `CHROMIUM_PATH` can select an installed
-Chrome instead of Playwright's browser. CI contains no Cloudflare credentials;
+Chrome instead of Playwright's browser. The gate prefers the installed pinned
+browser, with system Chrome as a fallback. CI contains no Cloudflare credentials;
 Cloudflare's existing GitHub build connection remains the real app's publisher.
 
 
