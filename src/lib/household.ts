@@ -31,6 +31,7 @@
  */
 
 import { kvGet, kvSet } from './kv';
+import { resetSyncState, syncStage } from './sync-session';
 
 const KEY_KV = 'household.key';
 const ID_KV = 'household.id';
@@ -138,8 +139,11 @@ export async function joinHousehold(code: string): Promise<Household> {
 }
 
 async function save(id: string, rawKey: Uint8Array) {
-  await kvSet(ID_KV, id);
-  await kvSet(KEY_KV, toBase32(rawKey));
+  await syncStage(async () => {
+    await resetSyncState();
+    await kvSet(ID_KV, id);
+    await kvSet(KEY_KV, toBase32(rawKey));
+  });
 }
 
 /** The household this device belongs to, or null if it has not paired. */
@@ -165,8 +169,11 @@ export async function pairingCodeFor(): Promise<string | null> {
 }
 
 export async function leaveHousehold(): Promise<void> {
-  await kvSet(ID_KV, null);
-  await kvSet(KEY_KV, null);
+  await syncStage(async () => {
+    await resetSyncState();
+    await kvSet(ID_KV, null);
+    await kvSet(KEY_KV, null);
+  });
 }
 
 /**

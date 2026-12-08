@@ -7,6 +7,7 @@
  * every caller.
  */
 
+import { resetSyncState, syncStage } from '../lib/sync-session';
 import { newId, now } from '../lib/device';
 import type { SnapshotOutcome } from './snapshots';
 import { backupName, refusal, type BackupInfo } from './backup';
@@ -215,7 +216,10 @@ export async function inspectBackup(file: Blob): Promise<BackupInfo> {
 /** Replace this phone's data with the backup last inspected. See worker.ts. */
 export async function restoreBackup(): Promise<{ restored: BackupInfo; before: BackupInfo }> {
   await initDb();
-  return call<{ restored: BackupInfo; before: BackupInfo }>({ type: 'restore' });
+  return syncStage(async () => {
+    await resetSyncState();
+    return call<{ restored: BackupInfo; before: BackupInfo }>({ type: 'restore' });
+  });
 }
 
 /** Hands a blob to the browser as a download. */

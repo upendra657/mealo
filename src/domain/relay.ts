@@ -26,6 +26,7 @@
  * is a line in Settings, not an error in your face.
  */
 
+import { assertSyncGeneration, syncGeneration, syncStage } from '../lib/sync-session';
 import { loadHousehold, open as openSealed, seal } from '../lib/household';
 import { getDeviceId } from '../lib/device';
 import {
@@ -91,7 +92,11 @@ function fromB64(s: string): Uint8Array {
  * device holding the only copy of a dish for another day.
  */
 export async function syncLibrary(): Promise<SyncResult> {
-  const household = await loadHousehold();
+  const { household, generation } = await syncStage(async () => ({ household: await loadHousehold(), generation: await syncGeneration() }));
+  const stage = <T>(work: () => Promise<T>) => syncStage(async () => {
+    await assertSyncGeneration(generation);
+    return work();
+  });
   if (!household) {
     return { ok: false, sent: 0, applied: EMPTY, undecryptable: 0, error: 'Not paired yet.' };
   }
@@ -103,8 +108,9 @@ export async function syncLibrary(): Promise<SyncResult> {
 
   try {
     // ---- push ----
-    const foodRows: WireRow[] = await collect(await pushCursor());
-    const medRows: WireRow[] = await collectMeds(await medPushCursor());
+    const [foodRows, medRows] = await stage(async () => [
+      await collect(await pushCursor()), await collectMeds(await medPushCursor()),
+    ]);
     // In batches the relay will take, oldest first (chunkRows in sync.ts).
     for (const chunk of chunkRows([...foodRows, ...medRows])) {
       const body = toB64(await seal(household.key, JSON.stringify(batchOf(chunk))));
@@ -116,17 +122,22 @@ export async function syncLibrary(): Promise<SyncResult> {
       if (!res.ok) throw new Error(`relay refused the batch (${res.status})`);
       // Only now: the relay has this batch, and every older row was in it or
       // in one before it.
-      await setPushCursor(chunk.filter((r) => !isMedTable(r.t)));
-      await setMedPushCursor(chunk.filter((r) => isMedTable(r.t)));
+      await stage(async () => {
+        await setPushCursor(chunk.filter((r) => !isMedTable(r.t)));
+        await setMedPushCursor(chunk.filter((r) => isMedTable(r.t)));
+      });
       sent += chunk.length;
     }
 
     // ---- pull ----
-    const rereading = !(await kvGet<boolean>(REREAD_KV));
-    if (rereading) await setPullCursor(0);
+    const rereading = await stage(async () => {
+      const needed = !(await kvGet<boolean>(REREAD_KV));
+      if (needed) await setPullCursor(0);
+      return needed;
+    });
     // Loop, because a busy household can hold more than one page.
     for (let page = 0; page < 20; page++) {
-      const since = await pullCursor();
+      const since = await stage(pullCursor);
       const url = `/sync/pull?household=${encodeURIComponent(household.id)}&device=${encodeURIComponent(device)}&since=${since}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`relay would not hand anything over (${res.status})`);
@@ -155,26 +166,30 @@ export async function syncLibrary(): Promise<SyncResult> {
         }
       }
 
-      if (incoming.length > 0) {
-        const got = await apply(incoming.filter((r) => !isMedTable(r.t)));
-        const meds = await applyMeds(incoming.filter((r) => isMedTable(r.t)));
-        applied = {
-          dishes: applied.dishes + got.dishes,
-          portions: applied.portions + got.portions,
-          aliases: applied.aliases + got.aliases,
-          medicines: applied.medicines + meds.medicines,
-          skipped: applied.skipped + got.skipped + meds.skipped,
-        };
-      }
+      await stage(async () => {
+        if (incoming.length > 0) {
+          const got = await apply(incoming.filter((r) => !isMedTable(r.t)));
+          const meds = await applyMeds(incoming.filter((r) => isMedTable(r.t)));
+          applied = {
+            dishes: applied.dishes + got.dishes,
+            portions: applied.portions + got.portions,
+            aliases: applied.aliases + got.aliases,
+            medicines: applied.medicines + meds.medicines,
+            skipped: applied.skipped + got.skipped + meds.skipped,
+          };
+        }
 
-      // Only now: the rows are in.
-      await setPullCursor(page_.cursor);
+        // Only now: the rows are in.
+        await setPullCursor(page_.cursor);
+      });
       if (!page_.more) break;
     }
 
     // Only after every page is in, so a round that dies halfway re-reads again.
-    if (rereading) await kvSet(REREAD_KV, true);
-    await markSynced();
+    await stage(async () => {
+      if (rereading) await kvSet(REREAD_KV, true);
+      await markSynced();
+    });
     return { ok: true, sent, applied, undecryptable };
   } catch (e) {
     return {
