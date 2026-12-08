@@ -40,6 +40,7 @@ export function MealDial({
   // transitions mid-drag), so it is state, not a ref.
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ x: number; from: number } | null>(null);
+  const moved = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
 
   const settle = useCallback(
@@ -64,12 +65,18 @@ export function MealDial({
   }, [value]);
 
   const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     drag.current = { x: e.clientX, from: frac };
-    setDragging(true);
-    wrap.current?.setPointerCapture(e.pointerId);
+    moved.current = false;
   };
   const onMove = (e: React.PointerEvent) => {
     if (!drag.current) return;
+    // Capturing on pointerdown retargets mouse clicks away from the slot button.
+    // Capture only a real drag; taps and keyboard activation keep native clicks.
+    if (!moved.current && Math.abs(e.clientX - drag.current.x) < 6) return;
+    moved.current = true;
+    setDragging(true);
+    wrap.current?.setPointerCapture(e.pointerId);
     const f = drag.current.from - (e.clientX - drag.current.x) / 62;
     settle(Math.max(0, Math.min(SLOTS.length - 1, f)), false);
   };
@@ -77,7 +84,7 @@ export function MealDial({
     if (!drag.current) return;
     drag.current = null;
     setDragging(false);
-    settle(Math.round(frac), true);
+    if (moved.current) settle(Math.round(frac), true);
   };
 
   const selected = Math.round(frac);
@@ -135,7 +142,8 @@ export function MealDial({
                   ['--slot-ring' as string]: s.hue,
                   ['--slot-glow' as string]: `${s.hue}66`,
                 }}
-                onClick={() => {
+                onClick={(e) => {
+                  if (moved.current && e.detail > 0) return;
                   if (selected === i) onConfirm();
                   else settle(i, true);
                 }}

@@ -12,6 +12,7 @@ import { medicinePrivate } from './medicine-private';
 import { privacy } from './privacy';
 import { syncSession } from './sync-session';
 import { mealHistory } from './meal-history';
+import { mountControls } from './ui-controls';
 import { initDb, query, run as sql, describeDatabase, inspectBackup, keepWeeklyCopy, makeBackup, restoreBackup, run } from '../../src/db/client';
 import { listCopies, snapshotFile } from '../../src/db/snapshots';
 import { lastBackupAt, noteBackup } from '../../src/domain/upkeep';
@@ -2547,6 +2548,7 @@ async function main() {
 
 main()
   .then(() => {
+    mountControls();
     const failed = results.filter((r) => !r.ok);
     const text =
       results

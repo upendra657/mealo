@@ -89,6 +89,15 @@ try {
   await page.waitForFunction('window.__done !== undefined', null, { timeout: 90_000 });
 
   const done = await page.evaluate('window.__done');
+  if (done.failed === 0) {
+    await page.locator('#control-tests .dial-item[aria-pressed="true"]').click();
+    await page.waitForFunction(() => document.querySelector('#control-result')?.textContent === 'lunch:1');
+    await page.getByRole('button', { name: 'Dinner', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#control-result')?.textContent === 'dinner:1');
+    await page.getByRole('button', { name: 'Dinner', exact: true }).press('Enter');
+    await page.waitForFunction(() => document.querySelector('#control-result')?.textContent === 'dinner:2');
+    console.log('ok real mouse confirms selected dial, selects another slot; keyboard confirms it');
+  }
   console.log(done.text);
   exitCode = done.failed === 0 ? 0 : 1;
   await browser.close();
