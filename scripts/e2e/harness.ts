@@ -8,6 +8,7 @@
 
 import { profileAsync } from './profile-async';
 import { profileChat } from './profile-chat';
+import { medicinePrivate } from './medicine-private';
 import { initDb, query, run as sql, describeDatabase, inspectBackup, keepWeeklyCopy, makeBackup, restoreBackup, run } from '../../src/db/client';
 import { listCopies, snapshotFile } from '../../src/db/snapshots';
 import { lastBackupAt, noteBackup } from '../../src/domain/upkeep';
@@ -2536,6 +2537,7 @@ async function main() {
   }
   await profileAsync(check);
   await profileChat(check);
+  await medicinePrivate(check);
 }
 
 main()

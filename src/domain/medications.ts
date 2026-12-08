@@ -437,6 +437,12 @@ async function libraryEntryFor(w: Writer, f: MedForm): Promise<string> {
     )
   )[0];
 
+  // Private edits must not overwrite ingredients on an existing shared strip.
+  // Refuse the collision instead of changing that household entry's visibility.
+  if (f.private && found && found.private !== 1) {
+    throw new Error('This name and strength already belong to a shared medicine. Choose a different name to keep this entry private.');
+  }
+
   if (!found) {
     const id = await w.insert('med_products', {
       slug,
@@ -608,7 +614,8 @@ export async function editMedicine(id: string, f: MedForm): Promise<void> {
   // One unit, as addMedicine: an edit half-applied could leave the old doses
   // removed and the new ones never written.
   await db.atomically(async (w) => {
-    const productId = await libraryEntryFor(w, f);
+    // Edit has no publish action: a stale form must not drop the stored privacy choice.
+    const productId = await libraryEntryFor(w, { ...f, private: before.product?.private === 1 || f.private });
     await w.update('medications', id, {
       name: f.name.trim(),
       dose_text: clean(f.strength),

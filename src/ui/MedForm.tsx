@@ -262,7 +262,8 @@ export function MedFormScreen({
     try {
       await onSave({
         ...f,
-        private: showPrivate ? f.private : false,
+        // Hiding the creation-only switch must not publish an existing private entry.
+        private: f.private,
         long_term: showLongTerm ? f.long_term : false,
       });
     } catch (e) {
