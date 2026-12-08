@@ -123,6 +123,7 @@ const steps = [
   suite(`portions at ${String(night.want).padStart(2, '0')}:00 (${night.zone})`, 'test:portions', { TZ: night.zone }),
   suite(`safety at ${String(night.want).padStart(2, '0')}:00`, 'test:safety', { TZ: night.zone }),
   suite(`e2e at ${String(night.want).padStart(2, '0')}:00`, 'test:e2e', { TZ: night.zone }),
+  suite('relay concurrency', 'test:worker'),
   suite('sync and reminder relay', 'test:relay'),
 ];
 

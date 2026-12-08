@@ -22,7 +22,8 @@
     "test:demo": "node scripts/test-demo-ai.mjs",
     "test:e2e": "node scripts/e2e/run.mjs",
     "test:offline": "node scripts/test-offline.mjs",
-    "test:relay": "node scripts/test-relay.mjs"
+    "test:relay": "node scripts/test-relay.mjs",
+    "test:worker": "node scripts/test-worker.mjs"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^5.3.0",

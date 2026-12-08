@@ -449,27 +449,28 @@ async function pull(url: URL, env: Env): Promise<Response> {
   const device = url.searchParams.get('device') ?? '';
 
   if (!HOUSEHOLD.test(household)) return json({ error: 'bad household' }, 400);
-  if (!Number.isFinite(since) || since < 0) return json({ error: 'bad cursor' }, 400);
+  if (!Number.isSafeInteger(since) || since < 0) return json({ error: 'bad cursor' }, 400);
+
+  // Bound this page before reading it. A batch arriving between these reads
+  // must remain beyond the cursor, including when the selected page is empty.
+  const top = await env.DB.prepare(
+    'SELECT COALESCE(MAX(seq), 0) AS hi FROM batches WHERE household = ?',
+  ).bind(household).first<{ hi: number }>();
+  const high = Math.max(since, top?.hi ?? 0);
 
   // A device skips its own batches. It already has those rows, and applying
   // them would be a no-op that still costs a decrypt and a write.
   const rows = await env.DB.prepare(
     `SELECT seq, device, body FROM batches
-      WHERE household = ? AND seq > ? AND device != ?
+      WHERE household = ? AND seq > ? AND seq <= ? AND device != ?
       ORDER BY seq ASC LIMIT 200`,
   )
-    .bind(household, since, device)
+    .bind(household, since, high, device)
     .all<{ seq: number; device: string; body: string }>();
 
   // The cursor must advance past batches we skipped as our own, or every pull
   // re-reads them forever. So report the household's true high-water mark,
   // not the last row returned.
-  const top = await env.DB.prepare(
-    'SELECT COALESCE(MAX(seq), 0) AS hi FROM batches WHERE household = ?',
-  )
-    .bind(household)
-    .first<{ hi: number }>();
-
   const batches = rows.results ?? [];
   const last = batches.length > 0 ? batches[batches.length - 1].seq : 0;
 
@@ -477,7 +478,7 @@ async function pull(url: URL, env: Env): Promise<Response> {
     batches,
     // When a page was returned, stop at its end so nothing is skipped; only
     // when the page was empty is it safe to jump to the top.
-    cursor: batches.length > 0 ? last : (top?.hi ?? since),
+    cursor: batches.length > 0 ? last : high,
     more: batches.length === 200,
   });
 }
