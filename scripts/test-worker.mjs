@@ -41,6 +41,18 @@ try {
   check('retention never moves a cursor backwards', (await pull(own.cursor)).cursor === own.cursor);
   const invalid = await worker.fetch(new Request(`https://fixture.invalid/sync/pull?household=${household}&since=1.5`), env);
   check('fractional cursors are refused', invalid.status === 400);
+
+  const push = body => worker.fetch(new Request('https://fixture.invalid/sync/push', { method: 'POST', body: JSON.stringify({ household, device: 'writer', body }) }), env);
+  db.prepare('INSERT INTO batches (household, device, body, at) VALUES (?, ?, zeroblob(?), ?)').run(household, 'held', 32 * 1024 * 1024, Date.now());
+  check('global byte cap refuses new writes without evicting retained batches', (await push('new')).status === 507 && db.prepare('SELECT COUNT(*) AS n FROM batches').get().n === 1);
+  db.exec('UPDATE batches SET at = 0');
+  check('expired batches from all households release capacity', (await push('new')).status === 200 && db.prepare('SELECT COUNT(*) AS n FROM batches').get().n === 1);
+  db.exec('DELETE FROM batches');
+  db.prepare("WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x < 10000) INSERT INTO batches (household, device, body, at) SELECT 'other-' || x, 'writer', 'x', ? FROM n").run(Date.now());
+  check('global row cap also covers invented households', (await push('new')).status === 507);
+  db.exec('DELETE FROM batches');
+  check('non-string ciphertext is rejected cleanly', (await push({ arbitrary: true })).status === 400);
+  check('multibyte payload is bounded by bytes', (await push('界'.repeat(180000))).status === 400);
 } finally { db.close(); }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

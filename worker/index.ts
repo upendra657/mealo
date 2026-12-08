@@ -49,7 +49,7 @@
  */
 interface D1Result<T> {
   results?: T[];
-  meta: { last_row_id: number };
+  meta: { last_row_id: number; changes: number };
 }
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -92,6 +92,10 @@ const MAX_BODY = 512 * 1024;
 const KEEP_DAYS = 30;
 /** Most batches one household may hold. A runaway client cannot fill D1. */
 const MAX_BATCHES = 2000;
+// A cap per household alone is bypassed by inventing household ids. Bound the
+// entire inbox too; refuse new writes rather than evicting another phone's data.
+const MAX_TOTAL_BATCHES = 10_000;
+const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -416,16 +420,21 @@ async function push(request: Request, env: Env): Promise<Response> {
   const device = body?.device ?? '';
   const payload = body?.body ?? '';
 
-  if (!HOUSEHOLD.test(household)) return json({ error: 'bad household' }, 400);
-  if (!device || device.length > 64) return json({ error: 'bad device' }, 400);
-  if (!payload || payload.length > MAX_BODY) return json({ error: 'bad body' }, 400);
+  if (typeof household !== 'string' || !HOUSEHOLD.test(household)) return json({ error: 'bad household' }, 400);
+  if (typeof device !== 'string' || !device || device.length > 64) return json({ error: 'bad device' }, 400);
+  if (typeof payload !== 'string' || !payload || new TextEncoder().encode(payload).byteLength > MAX_BODY) return json({ error: 'bad body' }, 400);
 
   const at = Date.now();
+  await env.DB.prepare('DELETE FROM batches WHERE at < ?').bind(at - KEEP_DAYS * 86_400_000).run();
   const res = await env.DB.prepare(
-    'INSERT INTO batches (household, device, body, at) VALUES (?, ?, ?, ?)',
+    `INSERT INTO batches (household, device, body, at)
+       SELECT ?, ?, ?, ? WHERE
+         (SELECT COUNT(*) FROM batches) < ? AND
+         (SELECT COALESCE(SUM(length(CAST(body AS BLOB))), 0) FROM batches) + ? <= ?`,
   )
-    .bind(household, device, payload, at)
+    .bind(household, device, payload, at, MAX_TOTAL_BATCHES, new TextEncoder().encode(payload).byteLength, MAX_TOTAL_BYTES)
     .run();
+  if (res.meta.changes === 0) return json({ error: 'relay storage is full; try again later' }, 507);
 
   // Prune on write rather than on a schedule: it keeps the household bounded
   // without a cron, and the cost lands on whoever is causing the growth.
