@@ -85,6 +85,7 @@ try {
     console.log(`\nOffline startup: ${build}`);
     let server;
     let context;
+    let page;
     const warnings = [];
     try {
       if (!existsSync(resolve(root, build, 'sw.js'))) throw new Error(`Build ${build} first; sw.js is missing.`);
@@ -100,8 +101,9 @@ try {
       context.on('console', (message) => {
         if (message.type() === 'warning' || message.type() === 'error') warnings.push(message.text());
       });
+      context.on('page', p => p.on('pageerror', e => warnings.push(`Page error: ${e.message}`)));
       context.setDefaultTimeout(20_000);
-      let page = await context.newPage();
+      page = await context.newPage();
       await openDatabase(page, url);
       await saveWeight(page, '70.12');
       await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
@@ -145,7 +147,11 @@ try {
     } catch (e) {
       failed++;
       console.error(`  FAIL ${build}: ${e instanceof Error ? e.message : String(e)}`);
-      for (const warning of warnings) console.error(`  ${warning}`);
+      if (page && !page.isClosed()) {
+        const detail = await page.evaluate(() => ({ url: location.href, title: document.title, body: document.body?.innerText.slice(0, 1200), html: document.documentElement.outerHTML.slice(0, 1200) })).catch(() => null);
+        console.error(`  FAIL page details: ${JSON.stringify(detail)}`);
+      }
+      for (const warning of warnings) console.error(`  FAIL browser detail: ${warning}`);
     } finally {
       await context?.close();
       await server?.close();
