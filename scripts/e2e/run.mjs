@@ -14,12 +14,7 @@ import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.E2E_PORT || 5100 + (process.pid % 800));
 
-/**
- * Playwright is a heavyweight dependency for a project whose whole point is
- * that it costs nothing to run, so it is not in package.json. Take it from
- * wherever it already is — a global install, or the local tree if someone
- * added it.
- */
+/** The lockfile pins Playwright; the global fallback supports older checkouts. */
 async function loadChromium() {
   const require = createRequire(import.meta.url);
   const candidates = [];
@@ -66,9 +61,10 @@ function startServer() {
 const chromium = await loadChromium();
 const server = await startServer();
 let exitCode = 1;
+let browser;
 
 try {
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
   const page = await browser.newPage();
@@ -114,10 +110,10 @@ try {
   }
   console.log(done.text);
   exitCode = done.failed === 0 ? 0 : 1;
-  await browser.close();
 } catch (e) {
   console.error(e instanceof Error ? e.message : String(e));
 } finally {
+  await browser?.close();
   server.kill('SIGTERM');
 }
 

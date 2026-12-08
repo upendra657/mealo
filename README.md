@@ -104,10 +104,21 @@ All of this is tested, and the tests are part of the claim:
 
 | Suite | Checks | What it covers |
 |---|---|---|
-| `npm run test:safety` | 1,218 | the gates, the tools, the numbers and claims checks, the lookup loop, AI insights |
-| `npm run test:portions` | 1025 | portions, schedules, reports, planning, reminders: all the pure logic |
-| `npm run test:e2e` | 488 | the same code against a real SQLite database in a headless browser |
+| `npm run test:safety` | 1,279 | the gates, the tools, the numbers and claims checks, the lookup loop, AI insights |
+| `npm run test:portions` | 1,095 | portions, schedules, reports, planning, reminders: all the pure logic |
+| `npm run test:e2e` | 598 + UI interactions | the same code against a real SQLite database in a headless browser |
 | `npm run test:relay` | 54 | the relay and the reminder sender against a real local D1 |
+| `npm run test:offline` | 28 | real and demo builds reopen and save their SQLite records without a network |
+| `npm run test:demo` | 46 | demo relay request validation, provider isolation and burst limits |
+| `npm run test:worker` | 10 | deterministic concurrent relay reads and global storage bounds |
+
+Use Node 24 (`nvm use`), `npm ci`, then `npx playwright install chromium`.
+`npm run check` runs app/Worker types, lint, both builds and every suite, with
+storage and safety tests repeated at another local hour. CI runs the same gate
+on pull requests and pushes to main. `CHROMIUM_PATH` can select an installed
+Chrome instead of Playwright's browser. CI contains no Cloudflare credentials;
+Cloudflare's existing GitHub build connection remains the real app's publisher.
+
 
 It still does not make a model safe. It narrows what a model can do wrong here.
 

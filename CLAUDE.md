@@ -66,7 +66,7 @@ refuses a push when the tree has uncommitted changes to tracked files, when
 the commit pushed is not the one checked out, when a file the build could
 reach is untracked, when a CSV or database is in the pushed commits, or when
 a commit has another author email; then it runs types, lint, build and all
-five suites, the three main ones a second time with the clock moved to the
+seven suites, the three main ones a second time with the clock moved to the
 night (or the evening, if it already is night). A suite that reports no
 count does not pass. Never `--no-verify`: if the check is wrong, fix it.
 
@@ -127,8 +127,8 @@ many rows as one statement (`INSERT … SELECT … FROM json_each(?)`); whether
 a `batch()` counts as one query is not documented. The local simulator in
 `test:relay` may not enforce the limit, so a passing test proves nothing here.
 
-**Wrangler is pinned**, exactly, in `devDependencies` (4.148.0 since 7 Oct
-2026), after `npx` pulled a different version on five consecutive deploys.
+**Wrangler is pinned**, exactly, in `devDependencies` (4.171.1 since the December
+2026 audit), after `npx` pulled a different version on five consecutive deploys.
 `npx wrangler` and `test:relay` both run that copy. Upgrade on purpose: bump
 it, run `test:relay`, then deploy. `npm audit` flags `sharp` through wrangler's
 local simulator (miniflare); it never reaches `dist/` or the Worker, and
@@ -150,8 +150,8 @@ and the chance of inventing a medication.
 
 **`safety/` runs on both sides of every model call.** `redflags.ts` (R1) is
 deterministic triage *before* any call and can end a turn alone. `dosefilter.ts`
-(R2) scans output for a dose adjacent to *instructional* language — quoting the
-user's own record and cited label text are allowed. `deidentify.ts` (R5) is the
+(R2) scans output for a dose adjacent to *instructional* language — descriptive facts from the
+user's own record are allowed, but citations never exempt dosing instructions. `deidentify.ts` (R5) is the
 outbound boundary in `llm/adapter.ts`. **These are requirements with tests, not
 decoration.** R1–R3, R5 and R7 are done; R4 is partial; R6 is documentation.
 

@@ -18,7 +18,7 @@
  * and a commit under any author email but his noreply one.
  *
  * Then every check there is, in order, stopping at the first failure:
- * types, lint errors, both production builds, and all six suites. The
+ * types, lint errors, both production builds, and all seven suites. The
  * portions, safety and e2e suites run twice, the second time with the local
  * clock moved to the middle of the night (or the evening, when it is
  * already night): two bugs on 15 Oct 2026 hid until the suite happened to
@@ -108,9 +108,10 @@ const night = otherHourZone();
 
 const suite = (name, script, extraEnv = {}) => ({ name, cmd: ['npm', 'run', script], env: extraEnv, counted: true });
 const steps = [
+  { name: 'Worker types', cmd: ['npx', 'tsc', '--noEmit', '-p', 'tsconfig.worker.json'] },
   { name: 'types', cmd: ['npx', 'tsc', '--noEmit', '-p', 'tsconfig.app.json'] },
   // oxlint exits non-zero on errors only; its warnings are reported, not fatal.
-  { name: 'lint', cmd: ['npx', 'oxlint', 'src/', 'scripts/'] },
+  { name: 'lint', cmd: ['npx', 'oxlint', 'src/', 'scripts/', 'worker/'] },
   { name: 'build', cmd: ['npm', 'run', 'build'] },
   { name: 'demo build', cmd: ['npm', 'run', 'build:demo'] },
   // Dev-mode SQLite tests have no service worker. Check the actual built
