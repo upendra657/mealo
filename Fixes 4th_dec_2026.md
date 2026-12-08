@@ -20,13 +20,12 @@ release approval supersedes their hold for this specific reviewed release.
 - Baseline commit: `cf46f0cb3ec34cd9ca1f5db3470fa8b3ac29ea99`.
 - Starting tracked working tree: clean. The existing untracked `scripts/mock/`
   directory belongs to earlier work and is not part of this fix.
-- Fixes **01–16 implemented and checkpointed locally**; the final release record
-  below is authoritative over earlier dated progress notes.
-- All 15 pre-push checks passed on the initial release. The CI runner follow-up
-  below will run the full gate again before this approved push.
+- Fixes **01–16 published**, plus the CI readiness/browser follow-up in
+  `5b9a0f5`. The final verification below supersedes earlier progress notes.
+- All 15 pre-push checks passed after the follow-up; GitHub CI also passed.
 - No schema migration or changes to existing personal records.
-- GitHub main reached `52c143cc161d6ff3601cd193de71f4e836ff3a26`; the automatic
-  real-site Cloudflare build succeeded. Demo publication was not performed.
+- The real-site Cloudflare build succeeded for `5b9a0f5`; the demo was separately
+  published from that same reviewed source. Both live sites passed browser checks.
 - Cloudflare sign-in was renewed by the user. The reviewed release is now
   explicitly approved; no history rewrite is authorized.
 
@@ -812,3 +811,51 @@ browser session was used. No reset, clear-storage or reinstall step is needed.
 The corrected CI runner, pinned-browser selection and these records are ready
 for the approved normal GitHub push. Demo publishing and live verification follow
 only after successful checks; the final results are recorded separately below.
+
+### Final verification and release results
+
+- Approved code/check commit: **`5b9a0f5`**. The normal pre-push hook passed all
+  **15 steps in 47 seconds**. GitHub CI run **48077727813** completed successfully,
+  including the previously failing browser runner. No hook was bypassed.
+- Real app: Cloudflare Workers build **bb747c88-658e-4df0-893a-5df01dc5af7f**
+  succeeded. Production deployment **3b86216a-bd1a-4215-af34-54c3b1344b1d** serves
+  Worker version **7ab64359-83d6-4e0b-b977-94daf0461c92** at 100%. The checked
+  browser showed `v16 · built 2026-12-08 14:08` (UTC build stamp).
+- Demo: `npm run deploy:demo` succeeded from the clean reviewed source, using
+  the separate temporary-folder Pages workflow. Deployment **0f67abce** is at
+  `https://0f67abce.mealo-demo.pages.dev`; the public alias is
+  `https://mealo-demo.pages.dev/`. The checked build stamp was
+  `v16 · built 2026-12-08 14:10`.
+- Both public sites were checked in fresh disposable Chromium contexts. Meals,
+  medicines, chat and settings opened. COOP/COEP isolation was present and
+  SQLite used disk storage. After clearing the ordinary HTTP cache, a saved
+  synthetic weight survived offline reopening; a second weight written offline
+  survived another page/database-worker restart. Required SQLite cache entries
+  were present. Neither site raised a browser page error.
+- Demo `/ai/models` returned 200 with a model, an empty chat request returned
+  400, and one tiny synthetic “Reply with the word OK” request returned 200 with
+  assistant content. No personal records or personal provider credentials were
+  sent. The real relay rejected an invalid household with 400 before accessing
+  D1; no valid production sync batch or reminder was created by validation.
+- Existing-data compatibility: all 27 table fingerprints were identical across
+  the pre-fix database reopen and old-backup restore checks above. No schema or
+  remote D1 migration was executed, and no user browser storage was accessed,
+  cleared or replaced. The installed app can update normally; reinstalling or
+  clearing its data is unnecessary.
+
+The results are preserved with the test scripts/logs in the local Resources
+checkpoint directory. This final documentation commit changes no production
+application code. The demo's source remains the same `5b9a0f5` application even
+if subsequent documentation-only commits advance main.
+
+Rollback targets for fixes 01–16 are listed above. Diagnostic commit `52c143c`
+and CI follow-up `5b9a0f5` can be reverted separately if needed; the latter
+restores the CI-readiness bug, so prefer correcting a specific issue. Preserve
+this audit record when reverting commits that also edit documentation. A public
+rollback still requires its own checked GitHub/website release. No rollback has
+been executed.
+
+Remaining limitations are unchanged: pattern-based AI safety is not a semantic
+guarantee, demo burst limits are per isolate, and historical personal-CSV removal
+from Git history remains a separately reviewed destructive operation. This
+release neither rewrites public history nor adds personal files to the repo.
