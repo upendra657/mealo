@@ -21,6 +21,7 @@
     "test": "npm run test:portions && npm run test:safety && npm run test:demo && npm run test:e2e",
     "test:demo": "node scripts/test-demo-ai.mjs",
     "test:e2e": "node scripts/e2e/run.mjs",
+    "test:offline": "node scripts/test-offline.mjs",
     "test:relay": "node scripts/test-relay.mjs"
   },
   "dependencies": {

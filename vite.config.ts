@@ -82,7 +82,23 @@ export default defineConfig({
       workbox: {
         // The sqlite wasm binary is large; keep it cached for offline use.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff2}'],
+        // The database worker imports this .mjs entry by URL, outside Vite's
+        // module graph. Without it a fully installed app cannot reopen SQLite
+        // offline. Name the browser entry explicitly rather than also caching
+        // the distribution's unused Node and standalone-worker entrypoints.
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff2}', 'sqlite-wasm/index.mjs'],
+        // SQLite starts the same proxy with two VFS query values. Workbox's
+        // bare-URL entry does not match either: offline startup then silently
+        // falls back to memory. Keep each exact URL and the file's revision,
+        // so both worker identities and future SQLite updates stay correct.
+        manifestTransforms: [async (entries) => {
+          const proxy = entries.find((entry) => entry.url === 'sqlite-wasm/sqlite3-opfs-async-proxy.js');
+          if (!proxy) throw new Error('SQLite OPFS proxy is missing from the offline cache. Run sqlite:copy before building.');
+          return {
+            manifest: [...entries, ...['opfs', 'opfs-wl'].map((vfs) => ({ ...proxy, url: `${proxy.url}?vfs=${vfs}` }))],
+            warnings: [],
+          };
+        }],
         // See includeAssets above: the installer's icons, not the app's.
         globIgnores: ['**/icon-512.png', '**/icon-maskable-512.png'],
         // Reminders. The generated worker caches and nothing more; this adds
