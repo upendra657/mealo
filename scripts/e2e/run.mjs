@@ -97,6 +97,20 @@ try {
     await page.getByRole('button', { name: 'Dinner', exact: true }).press('Enter');
     await page.waitForFunction(() => document.querySelector('#control-result')?.textContent === 'dinner:2');
     console.log('ok real mouse confirms selected dial, selects another slot; keyboard confirms it');
+    await page.locator('#open-control-sheet').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'sheet-first');
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForFunction(() => document.activeElement?.id === 'sheet-last');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.id === 'sheet-first');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.id === 'open-control-sheet');
+    const hiddenFocus = await page.evaluate(() => {
+      document.querySelector('#sheet-first').focus();
+      return document.activeElement?.id === 'sheet-first';
+    });
+    if (hiddenFocus) throw new Error('Closed sheet accepted keyboard focus');
+    console.log('ok sheet traps Tab and Shift+Tab, Escape restores focus, closed controls are inert');
   }
   console.log(done.text);
   exitCode = done.failed === 0 ? 0 : 1;

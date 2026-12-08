@@ -187,8 +187,10 @@ export function ToastHost({ children }: { children: ReactNode }) {
  * Bottom sheet. Used for the amount pickers and the big-meal check.
  *
  * Stays mounted while closing so the slide-out animation can finish, and
- * traps nothing — everything behind it is inert because the scrim covers it.
+ * contains focus while open and makes closed controls inert.
  */
+const openSheets: HTMLElement[] = [];
+
 export function Sheet({
   open,
   onClose,
@@ -200,19 +202,61 @@ export function Sheet({
   label: string;
   children: ReactNode;
 }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
-    if (!open) return;
+    const el = dialog.current;
+    if (!open || !el) return;
+    const previous = document.activeElement as HTMLElement | null;
+    openSheets.push(el);
+    const top = () => openSheets.at(-1) === el;
+    const focusable = () => [...el.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')]
+      .filter(n => n.tabIndex >= 0 && !n.matches(':disabled') && !n.closest('[inert]') && n.getClientRects().length > 0);
+    const focusFirst = () => (focusable()[0] ?? el).focus();
+    // A scrim blocks a mouse, not a keyboard or assistive technology. Inert
+    // the surrounding branches while keeping this sheet and its scrim active.
+    const hidden = new Map<HTMLElement, boolean>();
+    for (let node: HTMLElement | null = el; node?.parentElement; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (!(sibling instanceof HTMLElement) || sibling === node || sibling === el.previousElementSibling) continue;
+        hidden.set(sibling, sibling.inert);
+        sibling.inert = true;
+      }
+      if (node.parentElement === document.body) break;
+    }
+    focusFirst();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (!top()) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); }
+      if (e.key === 'Tab') {
+        const nodes = focusable();
+        const first = nodes[0]; const last = nodes.at(-1);
+        if (!first || (e.shiftKey ? document.activeElement === first || document.activeElement === el : document.activeElement === last)) {
+          e.preventDefault(); (e.shiftKey ? last ?? el : first ?? el).focus();
+        }
+      }
     };
+    const onFocus = (e: FocusEvent) => { if (top() && !el.contains(e.target as Node)) focusFirst(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocus);
+      const index = openSheets.indexOf(el);
+      if (index >= 0) openSheets.splice(index, 1);
+      for (const [node, wasInert] of hidden) node.inert = wasInert;
+      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus();
+    };
+  }, [open]);
 
   return (
     <>
       <div className={open ? 'sheet-scrim on' : 'sheet-scrim'} onClick={onClose} />
       <div
+        ref={dialog}
+        tabIndex={-1}
+        inert={!open}
         className={open ? 'sheet on' : 'sheet'}
         role="dialog"
         aria-modal="true"
