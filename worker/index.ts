@@ -410,7 +410,32 @@ async function vapidToken(audience: string, env: Env): Promise<string> {
 }
 
 async function push(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as {
+  // Bound the whole stream before JSON parsing: a small ciphertext can be
+  // wrapped in huge unknown fields or whitespace. Do not trust Content-Length.
+  // Normal clients send base64, so 16 KiB comfortably covers the JSON envelope.
+  const reader = request.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = ''; let size = 0;
+  try {
+    if (reader) for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY + 16 * 1024) {
+        await reader.cancel();
+        return json({ error: 'request is too large' }, 413);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } catch {
+    return json({ error: 'bad request body' }, 400);
+  } finally {
+    reader?.releaseLock();
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return json({ error: 'bad JSON' }, 400); }
+  const body = parsed as {
     household?: string;
     device?: string;
     body?: string;

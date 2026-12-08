@@ -53,6 +53,21 @@ try {
   db.exec('DELETE FROM batches');
   check('non-string ciphertext is rejected cleanly', (await push({ arbitrary: true })).status === 400);
   check('multibyte payload is bounded by bytes', (await push('界'.repeat(180000))).status === 400);
+  check('maximum supported ciphertext still fits the request envelope', (await push('x'.repeat(512 * 1024))).status === 200);
+  const beforeOversize = db.prepare('SELECT COUNT(*) AS n FROM batches').get().n;
+  let chunks = 0; let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      if (chunks++ === 0) controller.enqueue(new TextEncoder().encode(JSON.stringify({ household, device: 'writer', body: 'valid' })));
+      else if (chunks < 24) controller.enqueue(new TextEncoder().encode(' '.repeat(64 * 1024)));
+      else controller.close();
+    },
+    cancel() { cancelled = true; },
+  });
+  const oversized = await worker.fetch(new Request('https://fixture.invalid/sync/push', { method: 'POST', body: stream, duplex: 'half', headers: { 'content-length': '1' } }), env);
+  check('oversized JSON envelope is refused before any database change', oversized.status === 413 && db.prepare('SELECT COUNT(*) AS n FROM batches').get().n === beforeOversize);
+  check('over-limit stream is cancelled without reading its remaining chunks', cancelled && chunks < 24);
+
 } finally { db.close(); }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

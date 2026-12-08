@@ -165,7 +165,7 @@ try {
   console.log('\nRelay: what it refuses');
   ok('a bad household', (await push('nope', 'a', 'x')).s === 400);
   ok('an empty body', (await push(H, 'a', '')).s === 400);
-  ok('an oversized body', (await push(H, 'a', 'x'.repeat(600_000))).s === 400);
+  ok('an oversized request is rejected before parsing', (await push(H, 'a', 'x'.repeat(600_000))).s === 413);
   ok('an unknown route', (await fetch(`${BASE}/sync/nope`)).status === 404);
 
   console.log('\nRelay: a round trip');
